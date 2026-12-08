@@ -2,8 +2,10 @@
 package helium314.keyboard.latin
 
 import android.os.Message
+import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import androidx.core.content.edit
+import com.viettelex.keyboard.MapKeyboardGeometry
 import helium314.keyboard.ShadowInputMethodManager2
 import helium314.keyboard.ShadowInputMethodService
 import helium314.keyboard.ShadowInputMethodService.Companion.composingEnd
@@ -17,11 +19,13 @@ import helium314.keyboard.latin.common.Constants
 import helium314.keyboard.latin.common.LocaleUtils.constructLocale
 import helium314.keyboard.latin.utils.SubtypeSettings
 import helium314.keyboard.latin.utils.prefs
+import helium314.keyboard.viettelex.SpatialCorrectionManager
 import helium314.keyboard.viettelex.VietTelexSettings
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -46,11 +50,17 @@ class VietTelexInputLogicTest {
 
     @BeforeTest
     fun reset() {
+        SpatialCorrectionManager.testGeometryOverride = null
         ShadowInputMethodService.reset()
         latinIME.prefs().edit { clear() }
         setText("")
         // after starting input: onStartInputView would restart combining with the (shadowed) system subtype
         latinIME.switchToSubtype(SubtypeSettings.getResourceSubtypesForLocale("vi".constructLocale()).first())
+    }
+
+    @AfterTest
+    fun clearSpatialGeometry() {
+        SpatialCorrectionManager.testGeometryOverride = null
     }
 
     @Test fun composesTelex() {
@@ -116,7 +126,94 @@ class VietTelexInputLogicTest {
         assertEquals("đươ", text)
     }
 
+    @Test fun spatialAutoCorrectsTyposOnSpaceAndPunctuation() {
+        resetForVietnameseWithAutoCorrect()
+        val geom = MapKeyboardGeometry.qwertyDefault(keyWidth = 100f, keyHeight = 140f)
+        SpatialCorrectionManager.testGeometryOverride = geom
+
+        typeWithTouch(geom, "nuqax", mapOf(2 to 'w'))
+        type(" ")
+        assertEquals("nữa ", text)
+
+        resetForVietnameseWithAutoCorrect()
+        typeWithTouch(geom, "dsau", mapOf(1 to 'd'))
+        type(" ")
+        assertEquals("đau ", text)
+
+        resetForVietnameseWithAutoCorrect()
+        typeWithTouch(geom, "chawo", mapOf(3 to 's'))
+        type(" ")
+        assertEquals("cháo ", text)
+
+        resetForVietnameseWithAutoCorrect()
+        typeWithTouch(geom, "ddsau", mapOf(2 to 'd'))
+        type(" ")
+        assertEquals("đau ", text)
+
+        resetForVietnameseWithAutoCorrect()
+        typeWithTouch(geom, "nuqax", mapOf(2 to 'w'))
+        type(",")
+        assertEquals("nữa,", text)
+    }
+
+    @Test fun backspaceUndoesSpatialAutoCorrectionWithoutReCorrecting() {
+        resetForVietnameseWithAutoCorrect()
+        val geom = MapKeyboardGeometry.qwertyDefault(keyWidth = 100f, keyHeight = 140f)
+        SpatialCorrectionManager.testGeometryOverride = geom
+
+        typeWithTouch(geom, "nuqax", mapOf(2 to 'w'))
+        type(" ")
+        assertEquals("nữa ", text)
+
+        delete()
+        assertEquals("nuqax", text)
+
+        type(" ")
+        assertEquals("nuqax ", text)
+    }
+
+    @Test fun spatialAutoCorrectRespectsSettingAndHardwareKeyboard() {
+        resetForVietnameseWithAutoCorrect()
+        val geom = MapKeyboardGeometry.qwertyDefault(keyWidth = 100f, keyHeight = 140f)
+        SpatialCorrectionManager.testGeometryOverride = geom
+
+        latinIME.prefs().edit { putBoolean(VietTelexSettings.PREF_SPATIAL_AUTO_CORRECT, false) }
+        typeWithTouch(geom, "nuqax", mapOf(2 to 'w'))
+        type(" ")
+        assertEquals("nuqax ", text)
+
+        latinIME.prefs().edit { putBoolean(VietTelexSettings.PREF_SPATIAL_AUTO_CORRECT, true) }
+        resetForVietnameseWithAutoCorrect()
+        "nuqax".forEach {
+            latinIME.onEvent(Event.createHardwareKeypressEvent(it.code, 0, 0, null, false))
+            handleMessages()
+        }
+        type(" ")
+        assertEquals("nuqax ", text)
+    }
+
+    private fun resetForVietnameseWithAutoCorrect() {
+        ShadowInputMethodService.currentInputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+        setText("")
+        latinIME.switchToSubtype(SubtypeSettings.getResourceSubtypesForLocale("vi".constructLocale()).first())
+    }
+
     // ------- helpers (same approach as InputLogicTest) ---------
+
+    private fun typeWithTouch(
+        geom: MapKeyboardGeometry,
+        raw: String,
+        biasToward: Map<Int, Char> = emptyMap(),
+    ) {
+        raw.forEachIndexed { idx, ch ->
+            val key = geom.getKey(ch.lowercaseChar())!!
+            val toward = biasToward[idx]?.let { geom.getKey(it) }
+            val x = if (toward != null) key.centerX + (toward.centerX - key.centerX) * 0.45f else key.centerX
+            val y = if (toward != null) key.centerY + (toward.centerY - key.centerY) * 0.45f else key.centerY
+            latinIME.onEvent(Event.createSoftwareKeypressEvent(ch.code, 0, x.toInt(), y.toInt(), false))
+            handleMessages()
+        }
+    }
 
     private fun type(s: String) = s.forEach {
         latinIME.onEvent(Event.createEventForCodePointFromUnknownSource(it.code))

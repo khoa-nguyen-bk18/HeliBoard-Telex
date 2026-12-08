@@ -7,6 +7,8 @@ import com.viettelex.keyboard.KeyboardData
 import com.viettelex.keyboard.ReEdit
 import com.viettelex.keyboard.VNSuggest
 import helium314.keyboard.event.Event
+import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.latin.DictionaryFacilitator
 import helium314.keyboard.latin.RichInputConnection
 import helium314.keyboard.latin.WordComposer
 import helium314.keyboard.latin.dictionary.Dictionary
@@ -147,13 +149,54 @@ object VietTelexHooks {
         wordComposer.syncVietTelexState(false, false)
     }
 
+    /**
+     * Resolves a Pre-Telex spatial auto-correction at word boundary (space/punctuation) and sets it on
+     * [wordComposer] so InputLogic commits it and enables native Backspace undo via LastComposedWord.
+     */
+    @JvmStatic
+    fun resolveBoundaryAutoCorrection(
+        wordComposer: WordComposer,
+        dictionaryFacilitator: DictionaryFacilitator?,
+        keyboard: Keyboard?,
+        connection: RichInputConnection,
+        settingsValues: SettingsValues,
+    ) {
+        val vt = wordComposer.vietTelexCombiner ?: return
+        if (!wordComposer.isComposingWord || wordComposer.isBatchMode || wordComposer.isResumed) return
+        if (VietTelexSettings.current?.spatialAutoCorrect == false) return
+        val snapshot = vt.lastBoundarySnapshot ?: return
+        if (snapshot.wasEnglishRun) return
+
+        val ngram = connection.getNgramContextFromNthPreviousWord(settingsValues.mSpacingAndPunctuations, 2)
+        val prevWord = ngram.extractPrevWordsContextArray().firstOrNull()?.takeIf { it.isNotEmpty() }
+        val result = SpatialCorrectionManager.correctAtBoundary(
+            events = snapshot.events,
+            currentDecoded = wordComposer.typedWord,
+            prevWord = prevWord,
+            keyboard = keyboard,
+            facilitator = dictionaryFacilitator,
+        ) ?: return
+        val commitWord = result.bestAutoCommit ?: return
+        if (commitWord == wordComposer.typedWord) return
+
+        wordComposer.setAutoCorrection(
+            SuggestedWordInfo(
+                commitWord, "", SuggestedWordInfo.MAX_SCORE - 1,
+                SuggestedWordInfo.KIND_CORRECTION, Dictionary.DICTIONARY_USER_TYPED,
+                SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE
+            )
+        )
+    }
+
     // ---- Suggest ----
 
     /** Adds Vietnamese completions and slip corrections to [suggestionsContainer]. */
     @JvmStatic
+    @JvmOverloads
     fun addSuggestions(
         wordComposer: WordComposer, typedWordString: String,
-        suggestionsContainer: ArrayList<SuggestedWordInfo>, currentLocale: Locale
+        suggestionsContainer: ArrayList<SuggestedWordInfo>, currentLocale: Locale,
+        keyboard: Keyboard? = null, dictionaryFacilitator: DictionaryFacilitator? = null
     ) {
         if (!wordComposer.isComposingWord) return
         if (currentLocale.language != "vi" && wordComposer.vietTelexRawKeystrokes == null) return
@@ -162,10 +205,15 @@ object VietTelexHooks {
 
         val pool = VNSuggest.matches(typedWordString, poolLimit = 24, excluding = typedWordString.lowercase())
         val autoFixAdjacent = VietTelexSettings.current?.autoFixAdjacent != false
-        val fix = if (autoFixAdjacent && pool.isEmpty() && raw.length >= 2) {
+        val spatialSuggestions = if (autoFixAdjacent && pool.isEmpty() && raw.length >= 2) {
+            wordComposer.vietTelexTouchEvents?.let { touch ->
+                SpatialCorrectionManager.suggestWhileTyping(touch, typedWordString, keyboard, dictionaryFacilitator)?.suggestions
+            }.orEmpty()
+        } else emptyList()
+        val fix = if (autoFixAdjacent && pool.isEmpty() && spatialSuggestions.isEmpty() && raw.length >= 2) {
             AdjacentKeyFixer.lexiconCorrection(raw, { VietTelexCombiner.composeTrial(it) }, false)
         } else null
-        val slip = if (autoFixAdjacent && fix == null && raw.length >= 2) {
+        val slip = if (autoFixAdjacent && spatialSuggestions.isEmpty() && fix == null && raw.length >= 2) {
             AdjacentKeyFixer.lexiconToneSlip(raw, { VietTelexCombiner.composeTrial(it) }, false)
         } else null
 
@@ -200,7 +248,14 @@ object VietTelexHooks {
             return true
         }
 
-        if (fix != null) place(fix, SuggestedWordInfo.MAX_SCORE - 1)
+        if (spatialSuggestions.isNotEmpty()) {
+            var fixScore = SuggestedWordInfo.MAX_SCORE - 1
+            for (s in spatialSuggestions.take(3)) {
+                if (place(s, fixScore)) fixScore--
+            }
+        } else if (fix != null) {
+            place(fix, SuggestedWordInfo.MAX_SCORE - 1)
+        }
 
         var score = SuggestedWordInfo.MAX_SCORE - 10
         for (candidate in pool.take(5)) {

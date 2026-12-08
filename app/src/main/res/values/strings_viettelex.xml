@@ -11,6 +11,8 @@
     <string name="vn_contextual_english_summary">Automatically recognize English context to prevent unintended tone marks and restore previous words</string>
     <string name="vn_auto_fix_adjacent_title">Adjacent key suggestion</string>
     <string name="vn_auto_fix_adjacent_summary">Suggest correct words on the suggestion bar when adjacent keys are mistyped</string>
+    <string name="vn_spatial_auto_correct_title">Auto-correct Telex key slips (Spatial)</string>
+    <string name="vn_spatial_auto_correct_summary">Automatically fix nearby-key typos before Telex decoding using touch coordinates (press Backspace to undo)</string>
     <string name="vn_auto_restore_title">Auto-restore English words</string>
     <string name="vn_auto_restore_summary">Automatically revert to original keystrokes for English words or invalid syllables upon word completion</string>
     <string name="vn_live_spell_check_title">Live spell check</string>

@@ -57,18 +57,18 @@ change makes a hook stop running even if the engine tests still pass, so check i
   `VietTelexHooks.noteBoundaryCharacter` after the separator
 - `restartSuggestionsAfterDelete`: final `else` calls `VietTelexHooks.reopenAfterDelete`
 - `resetEntireInputState`: `VietTelexHooks.resetContext`
-- `commitTyped`, `commitCurrentAutoCorrection`: `VietTelexHooks.finishBoundary`
+- `commitTyped`, `commitCurrentAutoCorrection`: `VietTelexHooks.finishBoundary` (and `VietTelexHooks.resolveBoundaryAutoCorrection` after `performUpdateSuggestionStripSync`)
 
-**`latin/WordComposer.java`**: raw keystroke cache (`mVietTelexRawKeystrokes`, copied in the copy
+**`latin/WordComposer.java`**: raw keystroke and touch-event cache (`mVietTelexRawKeystrokes`, `mVietTelexTouchEvents`, copied in the copy
 constructor together with `mCombiningSpec`), cursor-at-end notification in
 `setCursorPositionWithinWord`, Vietnamese branches in `setBatchInputWord` / `setComposingWord`
 (resume the word without replaying it through the combiner), the accessors
-`getVietTelexRawKeystrokes`, `hasVietTelexCombiner`, `getVietTelexCombiner`, `syncVietTelexState`, and
+`getVietTelexRawKeystrokes`, `getVietTelexTouchEvents`, `hasVietTelexCombiner`, `getVietTelexCombiner`, `syncVietTelexState`, and
 `recountCaseFromTypedWord()` (called from `refreshTypedWordCache` and `applyProcessedEvent`: combiner
 keys never reach the per-key caps/digit counting, so the case flags HeliBoard uses to capitalize
 suggestions and autocorrections are derived from the composed word).
 
-**`latin/suggestions/Suggest.kt`**: `VietTelexHooks.addSuggestions(...)` after
+**`latin/suggestions/Suggest.kt`**: `VietTelexHooks.addSuggestions(...)` (with `keyboard` and `mDictionaryFacilitator`) after
 `makeFirstTwoSuggestionsNonEmoji`.
 
 **`event/CombinerChain.kt`**: `viet_telex` → `VietTelexCombiner`, `vietTelexCombiner`,

@@ -2,6 +2,7 @@
 package helium314.keyboard.viettelex
 
 import com.viettelex.keyboard.Cp
+import com.viettelex.keyboard.RawTouchEvent
 import com.viettelex.keyboard.ReEdit
 import com.viettelex.telexcore.TelexAction
 import com.viettelex.telexcore.TelexEngine
@@ -9,6 +10,7 @@ import helium314.keyboard.event.Combiner
 import helium314.keyboard.event.Event
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.RichInputConnection
+import helium314.keyboard.latin.common.Constants
 import helium314.keyboard.latin.common.StringUtils
 import helium314.keyboard.latin.settings.Settings
 import java.util.ArrayList
@@ -17,12 +19,54 @@ import java.util.ArrayList
  * Vietnamese Telex combiner powered by [TelexEngine] from VietTelex.
  */
 class VietTelexCombiner : Combiner {
+    data class BoundarySpatialSnapshot(
+        val events: List<RawTouchEvent>,
+        val rawString: String,
+        val wasEnglishRun: Boolean,
+    )
+
     val engine = TelexEngine()
     private val committedPrefix = StringBuilder()
     private var pendingSeedWord: String? = null
     private var boundaryCommittedWord: String? = null
     private var isResumedLocked = false
     var cursorAtWordEnd = true
+
+    private val touchEvents = ArrayList<RawTouchEvent>(16)
+    private var hasInvalidTouchCoord = false
+    var lastBoundarySnapshot: BoundarySpatialSnapshot? = null
+        private set
+
+    private fun clearTouchBuffer() {
+        touchEvents.clear()
+        hasInvalidTouchCoord = false
+    }
+
+    private fun reconcileTouchEventsAfterBackspace() {
+        if (hasInvalidTouchCoord) return
+        val surviving = engine.rawKeystrokes
+        if (surviving.isEmpty()) {
+            touchEvents.clear()
+            return
+        }
+        val reconciled = ArrayList<RawTouchEvent>(surviving.length)
+        var ti = 0
+        for (si in surviving.indices) {
+            val ch = surviving[si]
+            while (ti < touchEvents.size && touchEvents[ti].pressedChar != ch) {
+                ti++
+            }
+            if (ti >= touchEvents.size) {
+                clearTouchBuffer()
+                hasInvalidTouchCoord = true
+                return
+            }
+            reconciled.add(touchEvents[ti])
+            ti++
+        }
+        touchEvents.clear()
+        touchEvents.addAll(reconciled)
+    }
 
     fun syncSettings(vs: VietTelexSettings.Values? = VietTelexSettings.current) {
         if (vs == null) return
@@ -46,6 +90,17 @@ class VietTelexCombiner : Combiner {
             return pendingSeedWord
         }
 
+    val rawTouchEvents: List<RawTouchEvent>?
+        get() {
+            if (hasInvalidTouchCoord || committedPrefix.isNotEmpty() || pendingSeedWord != null || isResumedLocked) {
+                return null
+            }
+            if (touchEvents.isEmpty() || touchEvents.size != engine.rawKeystrokes.length) {
+                return null
+            }
+            return ArrayList(touchEvents)
+        }
+
     override fun processEvent(previousEvents: ArrayList<Event>?, event: Event): Event {
         val sv = Settings.getValues()
         val vs = VietTelexSettings.current
@@ -54,17 +109,21 @@ class VietTelexCombiner : Combiner {
         if (event.keyCode == KeyCode.DELETE) {
             if (!cursorAtWordEnd) return event
             boundaryCommittedWord = null
+            lastBoundarySnapshot = null
             pendingSeedWord?.let { w ->
                 pendingSeedWord = null
+                clearTouchBuffer()
                 val dropped = Cp.dropLast(w, 1)
                 if (dropped.isNotEmpty()) committedPrefix.append(dropped)
                 return Event.createConsumedEvent(event)
             }
             if (!engine.isEmpty) {
                 engine.backspace()
+                reconcileTouchEventsAfterBackspace()
                 return Event.createConsumedEvent(event)
             }
             if (committedPrefix.isNotEmpty()) {
+                clearTouchBuffer()
                 val dropped = Cp.dropLast(committedPrefix.toString(), 1)
                 committedPrefix.setLength(0)
                 committedPrefix.append(dropped)
@@ -106,14 +165,19 @@ class VietTelexCombiner : Combiner {
         }
 
         boundaryCommittedWord = null
+        lastBoundarySnapshot = null
 
         if (isResumedLocked) {
+            clearTouchBuffer()
+            hasInvalidTouchCoord = true
             committedPrefix.appendCodePoint(codePoint)
             return Event.createConsumedEvent(event)
         }
 
         pendingSeedWord?.let { w ->
             pendingSeedWord = null
+            clearTouchBuffer()
+            hasInvalidTouchCoord = true
             if (codePoint in 'a'.code..'z'.code || codePoint in 'A'.code..'Z'.code) {
                 val ch = codePoint.toChar()
                 if (engine.seed(w)) {
@@ -139,10 +203,22 @@ class VietTelexCombiner : Combiner {
         }
 
         if (codePoint in 'a'.code..'z'.code || codePoint in 'A'.code..'Z'.code) {
-            engine.feed(codePoint.toChar())
+            val ch = codePoint.toChar()
+            engine.feed(ch)
+            if (!hasInvalidTouchCoord && committedPrefix.isEmpty()
+                && Constants.isValidCoordinate(event.x) && Constants.isValidCoordinate(event.y)
+                && touchEvents.size + 1 == engine.rawKeystrokes.length
+            ) {
+                touchEvents.add(RawTouchEvent(ch, event.x.toFloat(), event.y.toFloat()))
+            } else {
+                clearTouchBuffer()
+                hasInvalidTouchCoord = true
+            }
             return Event.createConsumedEvent(event)
         }
 
+        clearTouchBuffer()
+        hasInvalidTouchCoord = true
         if (!engine.isEmpty) {
             committedPrefix.append(engine.commitText(vs?.autoRestore ?: true))
         }
@@ -163,9 +239,18 @@ class VietTelexCombiner : Combiner {
         boundaryCommittedWord?.let { return it }
         pendingSeedWord?.let { w ->
             pendingSeedWord = null
+            clearTouchBuffer()
+            lastBoundarySnapshot = null
             boundaryCommittedWord = w
             return w
         }
+        val validTouch = rawTouchEvents
+        lastBoundarySnapshot = if (validTouch != null && !engine.isEmpty) {
+            BoundarySpatialSnapshot(validTouch, engine.rawKeystrokes, engine.previousWordEnglish)
+        } else {
+            null
+        }
+        clearTouchBuffer()
         val autoRestore = vs?.autoRestore ?: true
         val tail = if (!engine.isEmpty) engine.commitText(autoRestore) else ""
         val result = if (committedPrefix.isEmpty()) tail else committedPrefix.toString() + tail
@@ -205,6 +290,8 @@ class VietTelexCombiner : Combiner {
         committedPrefix.setLength(0)
         pendingSeedWord = null
         boundaryCommittedWord = null
+        lastBoundarySnapshot = null
+        clearTouchBuffer()
         isResumedLocked = false
         cursorAtWordEnd = true
         if (word.isEmpty()) return
@@ -249,6 +336,8 @@ class VietTelexCombiner : Combiner {
         committedPrefix.setLength(0)
         pendingSeedWord = null
         boundaryCommittedWord = null
+        lastBoundarySnapshot = null
+        clearTouchBuffer()
         isResumedLocked = false
         cursorAtWordEnd = true
         if (engine.seed(word)) return true
@@ -277,6 +366,8 @@ class VietTelexCombiner : Combiner {
         committedPrefix.setLength(0)
         pendingSeedWord = null
         boundaryCommittedWord = null
+        lastBoundarySnapshot = null
+        clearTouchBuffer()
         isResumedLocked = false
         cursorAtWordEnd = true
     }
@@ -287,6 +378,8 @@ class VietTelexCombiner : Combiner {
         committedPrefix.setLength(0)
         pendingSeedWord = null
         boundaryCommittedWord = null
+        lastBoundarySnapshot = null
+        clearTouchBuffer()
         isResumedLocked = false
         cursorAtWordEnd = true
     }

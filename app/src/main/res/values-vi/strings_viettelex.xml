@@ -11,6 +11,8 @@
     <string name="vn_contextual_english_summary">Tự động nhận diện ngữ cảnh tiếng Anh để hạn chế bỏ dấu nhầm và khôi phục từ trước đó</string>
     <string name="vn_auto_fix_adjacent_title">Gợi ý sửa lỗi chạm trượt</string>
     <string name="vn_auto_fix_adjacent_summary">Đề xuất từ đúng trên thanh gợi ý khi bấm nhầm phím kề cạnh</string>
+    <string name="vn_spatial_auto_correct_title">Tự sửa lỗi chạm trượt Telex (Tọa độ)</string>
+    <string name="vn_spatial_auto_correct_summary">Tự động sửa phím gõ lệch trước khi giải mã Telex dựa trên tọa độ chạm (nhấn Backspace để hoàn tác)</string>
     <string name="vn_auto_restore_title">Tự khôi phục từ Tiếng Anh</string>
     <string name="vn_auto_restore_summary">Tự động trả về chuỗi phím gốc cho từ tiếng Anh hoặc âm tiết không hợp lệ khi kết thúc từ</string>
     <string name="vn_live_spell_check_title">Kiểm tra chính tả khi gõ</string>

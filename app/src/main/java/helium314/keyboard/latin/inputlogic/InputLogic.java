@@ -2376,6 +2376,8 @@ public final class InputLogic {
             // INPUT_STYLE_TYPING.
             performUpdateSuggestionStripSync(settingsValues, InputStyle.TYPING);
         }
+        VietTelexHooks.resolveBoundaryAutoCorrection(mWordComposer, mDictionaryFacilitator,
+                KeyboardSwitcher.getInstance().getKeyboard(), mConnection, settingsValues);
         SuggestedWordInfo autoCorrectionOrNull = mWordComposer.getAutoCorrectionOrNull();
         String typedWord = mWordComposer.getTypedWord();
         String stringToCommit = (autoCorrectionOrNull != null) ? autoCorrectionOrNull.getWord() : typedWord;

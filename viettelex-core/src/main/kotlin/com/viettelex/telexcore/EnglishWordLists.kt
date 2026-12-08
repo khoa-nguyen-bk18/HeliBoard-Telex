@@ -970,3 +970,23 @@ internal fun parseWords(list: String): HashSet<String> {
     }
     return set
 }
+
+/** Public English word lookup across all built-in English tables for bilingual protection. */
+object EnglishWordLookup {
+    private val extraCommonTechWords = hashSetOf(
+        "fix", "bug", "log", "query", "google", "android", "server", "client",
+        "config", "build", "debug", "dev", "git", "ssh", "npm", "pip", "cli",
+        "sdk", "apk", "ram", "cpu", "gpu", "ssd", "usb", "rgb", "png", "jpg",
+        "zip", "tar", "exe", "bin", "src", "lib", "doc", "tab", "nav", "box", "btn",
+    )
+
+    fun isKnownEnglishWord(lowerAscii: String): Boolean =
+        extraCommonTechWords.contains(lowerAscii) ||
+            EnglishCollisions.words.contains(lowerAscii) ||
+            EnglishContextWords.words.contains(lowerAscii) ||
+            EnglishContextWords.restoreOnly.contains(lowerAscii) ||
+            EnglishContextWords.neutralLoanwords.contains(lowerAscii) ||
+            EnglishContextWords.runKeepers.contains(lowerAscii) ||
+            EnglishContextWords.codeAcronyms.contains(lowerAscii) ||
+            EnglishFrequency.scores(lowerAscii) >= 0
+}
