@@ -57,9 +57,10 @@ object HeliBoardKeyboardGeometry {
     }
 }
 
-private class HeliBoardDictionaryProvider(
-    private val facilitator: DictionaryFacilitator?,
-) : SpatialDictionaryProvider {
+private class HeliBoardDictionaryProvider : SpatialDictionaryProvider {
+    @JvmField
+    var facilitator: DictionaryFacilitator? = null
+
     override fun isValidVietnameseSyllable(word: String): Boolean =
         SyllableValidator.isValidSyllable(word, teencode = true) || VNSuggest.contains(word)
 
@@ -77,15 +78,22 @@ private class HeliBoardDictionaryProvider(
 }
 
 private class HeliBoardTelexDecoder : TelexDecoder {
-    private val engine = TelexEngine()
+    private val engine = TelexEngine().apply {
+        contextualEnglish = false
+    }
+    private var lastSettings: VietTelexSettings.Values? = null
+    private var settingsSyncedOnce = false
 
     override fun decode(rawInput: String): String {
         val vs = VietTelexSettings.current
-        engine.freeMarking = vs?.freeMarking ?: true
-        engine.simpleTelex = vs?.simpleTelex ?: true
-        engine.liveSpellCheck = vs?.liveSpellCheck ?: true
-        engine.eagerEnglishRestore = vs?.autoRestore ?: true
-        engine.contextualEnglish = false
+        if (!settingsSyncedOnce || vs !== lastSettings) {
+            engine.freeMarking = vs?.freeMarking ?: true
+            engine.simpleTelex = vs?.simpleTelex ?: true
+            engine.liveSpellCheck = vs?.liveSpellCheck ?: true
+            engine.eagerEnglishRestore = vs?.autoRestore ?: true
+            lastSettings = vs
+            settingsSyncedOnce = true
+        }
         engine.reset()
         for (ch in rawInput) engine.feed(ch)
         return engine.composed
@@ -95,7 +103,7 @@ private class HeliBoardTelexDecoder : TelexDecoder {
 /**
  * Coordinates Pre-Telex spatial correction across the IME main thread (boundary auto-commit)
  * and the Suggest background thread (live suggestion strip), keeping separate decoders/scratch
- * buffers so neither thread blocks or races with the other.
+ * buffers and caching corrector instances per layout geometry to avoid per-word allocations.
  */
 object SpatialCorrectionManager {
     @Volatile
@@ -103,11 +111,39 @@ object SpatialCorrectionManager {
     @VisibleForTesting
     var testGeometryOverride: KeyboardGeometryProvider? = null
 
-    private val boundaryLock = Any()
-    private val boundaryDecoder = HeliBoardTelexDecoder()
+    private class Lane {
+        val lock = Any()
+        val decoder = HeliBoardTelexDecoder()
+        val dict = HeliBoardDictionaryProvider()
+        var cachedGeometry: KeyboardGeometryProvider? = null
+        var cachedCorrector: PreTelexSpatialCorrector? = null
 
-    private val suggestLock = Any()
-    private val suggestDecoder = HeliBoardTelexDecoder()
+        inline fun run(
+            geometry: KeyboardGeometryProvider,
+            facilitator: DictionaryFacilitator?,
+            events: List<RawTouchEvent>,
+            currentDecoded: String,
+            prevWord: String?,
+        ): CorrectionResult? = synchronized(lock) {
+            val corrector = if (cachedGeometry === geometry && cachedCorrector != null) {
+                cachedCorrector!!
+            } else {
+                PreTelexSpatialCorrector(geometry, decoder, dict).also {
+                    cachedGeometry = geometry
+                    cachedCorrector = it
+                }
+            }
+            dict.facilitator = facilitator
+            try {
+                corrector.correct(events, currentDecoded, prevWord)
+            } finally {
+                dict.facilitator = null
+            }
+        }
+    }
+
+    private val boundaryLane = Lane()
+    private val suggestLane = Lane()
 
     private fun resolveGeometry(keyboard: Keyboard?): KeyboardGeometryProvider? =
         testGeometryOverride ?: keyboard?.let { HeliBoardKeyboardGeometry.from(it) }
@@ -120,14 +156,7 @@ object SpatialCorrectionManager {
         facilitator: DictionaryFacilitator?,
     ): CorrectionResult? {
         val geometry = resolveGeometry(keyboard) ?: return null
-        synchronized(boundaryLock) {
-            val corrector = PreTelexSpatialCorrector(
-                geometry = geometry,
-                telex = boundaryDecoder,
-                dict = HeliBoardDictionaryProvider(facilitator),
-            )
-            return corrector.correct(events, currentDecoded, prevWord)
-        }
+        return boundaryLane.run(geometry, facilitator, events, currentDecoded, prevWord)
     }
 
     fun suggestWhileTyping(
@@ -137,13 +166,6 @@ object SpatialCorrectionManager {
         facilitator: DictionaryFacilitator?,
     ): CorrectionResult? {
         val geometry = resolveGeometry(keyboard) ?: return null
-        synchronized(suggestLock) {
-            val corrector = PreTelexSpatialCorrector(
-                geometry = geometry,
-                telex = suggestDecoder,
-                dict = HeliBoardDictionaryProvider(facilitator),
-            )
-            return corrector.correct(events, currentDecoded, prevWord = null)
-        }
+        return suggestLane.run(geometry, facilitator, events, currentDecoded, prevWord = null)
     }
 }

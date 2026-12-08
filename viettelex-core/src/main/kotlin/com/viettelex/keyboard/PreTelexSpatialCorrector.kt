@@ -1,6 +1,7 @@
 package com.viettelex.keyboard
 
 import kotlin.math.hypot
+import kotlin.math.sqrt
 
 /** A single letter keypress with its touch coordinates in keyboard pixel space. */
 data class RawTouchEvent(
@@ -99,13 +100,44 @@ class MapKeyboardGeometry(keys: Iterable<KeyGeometry>) : KeyboardGeometryProvide
         limit: Int,
     ): List<Pair<KeyGeometry, Float>> {
         if (allKeys.isEmpty() || limit <= 0) return emptyList()
+        val maxDistSq = maxNormDist * maxNormDist
+        if (limit <= 4) {
+            // Fast insertion-selected top-K using squared distances (avoids hypot & List sort on all 26 keys)
+            val topKeys = arrayOfNulls<KeyGeometry>(limit)
+            val topDistSq = FloatArray(limit)
+            var count = 0
+            for (k in allKeys) {
+                val dx = (x - k.centerX) / k.width
+                val dy = (y - k.centerY) / k.height
+                val distSq = dx * dx + dy * dy
+                if (distSq > maxDistSq) continue
+                if (count < limit || distSq < topDistSq[count - 1]) {
+                    var pos = if (count < limit) count else limit - 1
+                    while (pos > 0 && distSq < topDistSq[pos - 1]) {
+                        topKeys[pos] = topKeys[pos - 1]
+                        topDistSq[pos] = topDistSq[pos - 1]
+                        pos--
+                    }
+                    topKeys[pos] = k
+                    topDistSq[pos] = distSq
+                    if (count < limit) count++
+                }
+            }
+            if (count == 0) return emptyList()
+            val out = ArrayList<Pair<KeyGeometry, Float>>(count)
+            for (i in 0 until count) {
+                out.add(topKeys[i]!! to sqrt(topDistSq[i]))
+            }
+            return out
+        }
+
         val matches = ArrayList<Pair<KeyGeometry, Float>>(limit + 2)
         for (k in allKeys) {
             val dx = (x - k.centerX) / k.width
             val dy = (y - k.centerY) / k.height
-            val dist = hypot(dx, dy)
-            if (dist <= maxNormDist) {
-                matches.add(k to dist)
+            val distSq = dx * dx + dy * dy
+            if (distSq <= maxDistSq) {
+                matches.add(k to sqrt(distSq))
             }
         }
         if (matches.size > 1) {
