@@ -78,6 +78,8 @@ suggestions and autocorrections are derived from the composed word).
 
 **`keyboard/MainKeyboardView.java`**: `onDraw` calls `VietTelexHooks.drawDebugOverlay(this, canvas, getKeyboard(), mKeyDetector)`.
 
+**`keyboard/KeyDetector.java`**: `detectHitKey` delegates to `VietTelexHooks.resolveDynamicHitKey(mKeyboard, touchX, touchY, primaryKey)`.
+
 **Vietnamese subtype**: `res/xml/method.xml` (`CombiningRules=viet_telex` on the `vi` subtype),
 `latin/utils/SubtypeLocaleUtils.kt` (`vi` defaults to `viet_telex`),
 `settings/screens/LanguageScreen.kt` (no missing-dictionary dialog for `vi`).

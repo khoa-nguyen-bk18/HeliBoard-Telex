@@ -34,7 +34,7 @@ object VNSuggest {
     }
 
     /** Decompose; null nếu chứa ký tự ngoài chữ Việt/Latin. */
-    private fun decompose(s: String): IntArray? {
+    internal fun decompose(s: String): IntArray? {
         val n = Normalizer.normalize(s, Normalizer.Form.NFC).lowercase()
         if (n.isEmpty()) return null
         val out = IntArray(n.length)
@@ -147,7 +147,7 @@ object VNSuggest {
     }
 
     /** Range [lo, hi] các entry có foldedKey bắt đầu bằng prefix (IntRange, có thể rỗng). */
-    private fun range(dec: IntArray): IntRange {
+    internal fun range(dec: IntArray): IntRange {
         val b = lex()
         fun cmp(id: Int): Int {
             val start = b.offsets[id]

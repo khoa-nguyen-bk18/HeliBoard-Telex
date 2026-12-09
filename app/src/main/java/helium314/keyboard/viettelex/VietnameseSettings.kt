@@ -54,6 +54,11 @@ fun createVietnameseSettings(context: Context) = listOf(
     ) {
         SwitchPreference(it, VietTelexSettings.DEFAULT)
     },
+    Setting(context, VietTelexSettings.PREF_DYNAMIC_TAPZONES,
+        R.string.vn_dynamic_tapzones_title, R.string.vn_dynamic_tapzones_summary
+    ) {
+        SwitchPreference(it, VietTelexSettings.DEFAULT)
+    },
     Setting(context, VietTelexSettings.PREF_DEBUG_TOUCH_OVERLAY,
         R.string.vn_debug_touch_overlay_title, R.string.vn_debug_touch_overlay_summary
     ) {

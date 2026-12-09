@@ -118,6 +118,7 @@ class VietTelexCombiner : Combiner {
                 if (TouchDebugOverlay.isEnabled()) {
                     TouchDebugOverlay.onComposingChanged(rawKeystrokes.orEmpty(), combiningStateFeedback.toString())
                 }
+                DynamicTapzoneController.onBackspace(combiningStateFeedback.toString(), rawKeystrokes.orEmpty(), engine.previousWordEnglish, cursorAtWordEnd, isResumedLocked)
                 return Event.createConsumedEvent(event)
             }
             if (!engine.isEmpty) {
@@ -126,6 +127,7 @@ class VietTelexCombiner : Combiner {
                 if (TouchDebugOverlay.isEnabled()) {
                     TouchDebugOverlay.onComposingChanged(rawKeystrokes.orEmpty(), combiningStateFeedback.toString())
                 }
+                DynamicTapzoneController.onBackspace(engine.composed, engine.rawKeystrokes, engine.previousWordEnglish, cursorAtWordEnd, isResumedLocked)
                 return Event.createConsumedEvent(event)
             }
             if (committedPrefix.isNotEmpty()) {
@@ -137,6 +139,7 @@ class VietTelexCombiner : Combiner {
                 if (TouchDebugOverlay.isEnabled()) {
                     TouchDebugOverlay.onComposingChanged(rawKeystrokes.orEmpty(), combiningStateFeedback.toString())
                 }
+                DynamicTapzoneController.onBackspace(combiningStateFeedback.toString(), rawKeystrokes.orEmpty(), engine.previousWordEnglish, cursorAtWordEnd, isResumedLocked)
                 return Event.createConsumedEvent(event)
             }
             return event
@@ -214,13 +217,17 @@ class VietTelexCombiner : Combiner {
         if (codePoint in 'a'.code..'z'.code || codePoint in 'A'.code..'Z'.code) {
             val ch = codePoint.toChar()
             engine.feed(ch)
+            val geoChar = DynamicTapzoneController.onLetterCommitted(
+                ch, engine.composed, engine.rawKeystrokes,
+                engine.previousWordEnglish, cursorAtWordEnd, isResumedLocked,
+            )
             if (!hasInvalidTouchCoord && committedPrefix.isEmpty()
                 && Constants.isValidCoordinate(event.x) && Constants.isValidCoordinate(event.y)
                 && touchEvents.size + 1 == engine.rawKeystrokes.length
             ) {
                 touchEvents.add(RawTouchEvent(ch, event.x.toFloat(), event.y.toFloat()))
                 if (TouchDebugOverlay.isEnabled()) {
-                    TouchDebugOverlay.onLetterTouch(ch, event.x.toFloat(), event.y.toFloat(), engine.rawKeystrokes, engine.composed)
+                    TouchDebugOverlay.onLetterTouch(ch, event.x.toFloat(), event.y.toFloat(), engine.rawKeystrokes, engine.composed, geometricChar = geoChar)
                 }
             } else {
                 clearTouchBuffer()

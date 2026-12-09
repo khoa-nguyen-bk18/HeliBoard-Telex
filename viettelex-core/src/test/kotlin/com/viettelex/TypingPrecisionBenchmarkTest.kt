@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.viettelex
 
+import com.viettelex.keyboard.DynamicHitboxResolver
 import com.viettelex.keyboard.GeometricKeyResolver
 import com.viettelex.keyboard.KeyHitResolver
 import com.viettelex.keyboard.MapKeyboardGeometry
@@ -395,10 +396,13 @@ class TypingPrecisionBenchmarkTest {
             TouchNoiseProfile("HIGH", 0.44f, 0.36f, 0.12f, -0.12f, 0.14f, swapProb = 0.025f, extraTapProb = 0.02f),
         )
 
+        val dynamicResolver = DynamicHitboxResolver()
         val allEvals = ArrayList<PipelineEval>()
         for (p in profiles) {
             allEvals.addAll(evaluatePipeline(corpus, p, GeometricKeyResolver, enableLayer2 = false))
             allEvals.addAll(evaluatePipeline(corpus, p, GeometricKeyResolver, enableLayer2 = true))
+            allEvals.addAll(evaluatePipeline(corpus, p, dynamicResolver, enableLayer2 = false))
+            allEvals.addAll(evaluatePipeline(corpus, p, dynamicResolver, enableLayer2 = true))
         }
 
         val report = buildString {
@@ -451,12 +455,39 @@ class TypingPrecisionBenchmarkTest {
             if (pName != "HIGH") {
                 for (safeCat in listOf("vi_en_mixed", "vi_teencode")) {
                     val catEval = allEvals.first { it.profile == pName && it.mode == "Geometric+L2" && it.category == safeCat }
-                    val maxFalseOverride = if (pName == "MEDIUM" && safeCat == "vi_teencode") 0.10 else 0.06
+                val maxFalseOverride = if (pName == "MEDIUM" && safeCat == "vi_teencode") 0.10 else 0.06
                     assertTrue(
                         catEval.falseOverrideRate < maxFalseOverride,
                         "$pName/$safeCat: expected falseOverrideRate < $maxFalseOverride, got ${catEval.falseOverrideRate}"
                     )
                 }
+            }
+        }
+
+        // Assertions on TelexDynamic (Layer 1 + Layer 2)
+        val dynCleanOverall = allEvals.first { it.profile == "CLEAN" && it.mode == "TelexDynamic+L2" && it.category == "OVERALL" }
+        assertEquals(0.0, dynCleanOverall.ker, 1e-6, "TelexDynamic CLEAN KER must be 0")
+        assertEquals(0.0, dynCleanOverall.falseOverrideRate, 1e-6, "TelexDynamic CLEAN falseOverrideRate must be 0")
+        assertEquals(0.0, dynCleanOverall.werAfterL2, 1e-6, "TelexDynamic CLEAN werAfterL2 must be 0")
+
+        for (pName in listOf("LOW", "MEDIUM")) {
+            val geoNoL2 = allEvals.first { it.profile == pName && it.mode == "Geometric+NoL2" && it.category == "OVERALL" }
+            val dynNoL2 = allEvals.first { it.profile == pName && it.mode == "TelexDynamic+NoL2" && it.category == "OVERALL" }
+            val geoL2 = allEvals.first { it.profile == pName && it.mode == "Geometric+L2" && it.category == "OVERALL" }
+            val dynL2 = allEvals.first { it.profile == pName && it.mode == "TelexDynamic+L2" && it.category == "OVERALL" }
+
+            assertTrue(dynNoL2.ker < geoNoL2.ker, "$pName: expected TelexDynamic KER (${dynNoL2.ker}) < Geometric KER (${geoNoL2.ker})")
+            assertTrue(dynNoL2.werBeforeL2 < geoNoL2.werBeforeL2, "$pName: expected TelexDynamic WER(L1) (${dynNoL2.werBeforeL2}) < Geometric WER(L1) (${geoNoL2.werBeforeL2})")
+            assertTrue(dynL2.werAfterL2 < geoL2.werAfterL2, "$pName: expected TelexDynamic+L2 WER (${dynL2.werAfterL2}) < Geometric+L2 WER (${geoL2.werAfterL2})")
+            assertTrue(dynL2.l1AvgUs < 250.0, "$pName: expected L1 avg < 250us, got ${dynL2.l1AvgUs}")
+
+            for (safeCat in listOf("vi_en_mixed", "vi_teencode")) {
+                val catEval = allEvals.first { it.profile == pName && it.mode == "TelexDynamic+L2" && it.category == safeCat }
+                val maxFalseOverride = if (safeCat == "vi_teencode") 0.10 else 0.06
+                assertTrue(
+                    catEval.falseOverrideRate < maxFalseOverride,
+                    "TelexDynamic $pName/$safeCat: expected falseOverrideRate < $maxFalseOverride, got ${catEval.falseOverrideRate}"
+                )
             }
         }
     }

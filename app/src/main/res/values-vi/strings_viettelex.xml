@@ -19,6 +19,8 @@
     <string name="vn_live_spell_check_summary">Ngăn ghép dấu Telex ngay khi đang gõ nếu tạo ra âm tiết tiếng Việt sai chính tả</string>
     <string name="vn_re_edit_words_title">Sửa dấu từ đã gõ</string>
     <string name="vn_re_edit_words_summary">Cho phép xóa hoặc chạm lại vào từ đã gõ xong để tiếp tục thêm/sửa dấu</string>
+    <string name="vn_dynamic_tapzones_title">Vùng chạm động cho Telex</string>
+    <string name="vn_dynamic_tapzones_summary">Tự động mở rộng vùng chạm ẩn cho các phím chữ và phím dấu Telex tiếp theo có xác suất cao</string>
     <string name="vn_debug_touch_overlay_title">Lớp phủ gỡ lỗi vùng chạm (Hitbox)</string>
     <string name="vn_debug_touch_overlay_summary">Hiển thị vùng chạm phím, vùng lõi an toàn, điểm chạm và độ lệch ngón tay theo thời gian thực</string>
 </resources>

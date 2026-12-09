@@ -19,6 +19,8 @@
     <string name="vn_live_spell_check_summary">Prevent Telex accent composition while typing if it produces an invalid Vietnamese syllable</string>
     <string name="vn_re_edit_words_title">Re-edit typed words</string>
     <string name="vn_re_edit_words_summary">Allow deleting or tapping into a completed word to adjust or re-apply diacritics</string>
+    <string name="vn_dynamic_tapzones_title">Dynamic Telex tapzones</string>
+    <string name="vn_dynamic_tapzones_summary">Dynamically expand touch hitboxes of likely next Vietnamese Telex keys and diacritics</string>
     <string name="vn_debug_touch_overlay_title">Touch &amp; hitbox debug overlay</string>
     <string name="vn_debug_touch_overlay_summary">Show live key hitboxes, core deadzones, touch points, and thumb offset stats on keyboard</string>
 </resources>

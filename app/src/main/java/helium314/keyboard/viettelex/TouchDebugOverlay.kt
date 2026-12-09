@@ -217,21 +217,26 @@ object TouchDebugOverlay {
         val rows = (h + GRID_STEP - 1) / GRID_STEP
         val codes = IntArray(cols * rows)
 
-        for (r in 0 until rows) {
-            val cy = r * GRID_STEP + GRID_STEP / 2
-            for (col in 0 until cols) {
-                val cx = col * GRID_STEP + GRID_STEP / 2
-                val hit: Key? = keyDetector.detectHitKey(cx, cy)
-                val code = hit?.code ?: -1
-                codes[r * cols + col] = code
-                val lc = toLowerAsciiLetter(code)
-                if (lc != null) {
-                    fillPaint.color = letterColors[lc - 'a']
-                    val x0 = (col * GRID_STEP).toFloat()
-                    val y0 = (r * GRID_STEP).toFloat()
-                    c.drawRect(x0, y0, minOf(x0 + GRID_STEP, w.toFloat()), minOf(y0 + GRID_STEP, h.toFloat()), fillPaint)
+        try {
+            DynamicTapzoneController.isSamplingForOverlay = true
+            for (r in 0 until rows) {
+                val cy = r * GRID_STEP + GRID_STEP / 2
+                for (col in 0 until cols) {
+                    val cx = col * GRID_STEP + GRID_STEP / 2
+                    val hit: Key? = keyDetector.detectHitKey(cx, cy)
+                    val code = hit?.code ?: -1
+                    codes[r * cols + col] = code
+                    val lc = toLowerAsciiLetter(code)
+                    if (lc != null) {
+                        fillPaint.color = letterColors[lc - 'a']
+                        val x0 = (col * GRID_STEP).toFloat()
+                        val y0 = (r * GRID_STEP).toFloat()
+                        c.drawRect(x0, y0, minOf(x0 + GRID_STEP, w.toFloat()), minOf(y0 + GRID_STEP, h.toFloat()), fillPaint)
+                    }
                 }
             }
+        } finally {
+            DynamicTapzoneController.isSamplingForOverlay = false
         }
 
         // Draw Voronoi boundaries between adjacent cells with different key codes
@@ -338,7 +343,7 @@ object TouchDebugOverlay {
         val corePct = if (snap.totalTaps > 0) (snap.coreHits * 100) / snap.totalTaps else 0
         val bndPct = if (snap.totalTaps > 0) (snap.boundaryHits * 100) / snap.totalTaps else 0
 
-        val line1 = "raw:${snap.currentRaw.ifEmpty { "-" }}→${snap.currentComposed.ifEmpty { "-" }} | core:${corePct}% bnd:${bndPct}% L2:${snap.layer2Rescues}"
+        val line1 = "raw:${snap.currentRaw.ifEmpty { "-" }}→${snap.currentComposed.ifEmpty { "-" }} | core:${corePct}% bnd:${bndPct}% L1:${snap.snappedHits} L2:${snap.layer2Rescues}"
         val lb = snap.lastBoundary
         val tail = if (lb != null && lb.layer2Rescued) {
             "| L2:${lb.rawTyped}→${lb.finalCommitted}"

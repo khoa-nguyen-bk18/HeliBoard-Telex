@@ -8,6 +8,7 @@ import com.viettelex.keyboard.KeyboardData
 import com.viettelex.keyboard.ReEdit
 import com.viettelex.keyboard.VNSuggest
 import helium314.keyboard.event.Event
+import helium314.keyboard.keyboard.Key
 import helium314.keyboard.keyboard.KeyDetector
 import helium314.keyboard.keyboard.Keyboard
 import helium314.keyboard.keyboard.MainKeyboardView
@@ -139,6 +140,7 @@ object VietTelexHooks {
         if (TouchDebugOverlay.isEnabled()) {
             TouchDebugOverlay.onBoundaryCommit(raw, committed, committed, layer2Rescued = false)
         }
+        DynamicTapzoneController.onBoundaryOrReset(vt.engine.previousWordEnglish)
     }
 
     /** A separator was committed; may apply a retroactive English correction to previous words. */
@@ -157,7 +159,13 @@ object VietTelexHooks {
         if (TouchDebugOverlay.isEnabled()) {
             TouchDebugOverlay.onComposingChanged("", "")
         }
+        DynamicTapzoneController.onBoundaryOrReset(vt.engine.previousWordEnglish)
     }
+
+    /** Resolves Layer-1 dynamic tapzones for Vietnamese Telex when enabled. */
+    @JvmStatic
+    fun resolveDynamicHitKey(keyboard: Keyboard?, touchX: Int, touchY: Int, primaryKey: Key?): Key? =
+        DynamicTapzoneController.resolveHitKey(keyboard, touchX, touchY, primaryKey)
 
     /** Draws the live touch & hitbox debug overlay when enabled in Vietnamese Telex settings. */
     @JvmStatic
