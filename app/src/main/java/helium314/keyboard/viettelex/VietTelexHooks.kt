@@ -2,12 +2,15 @@
 package helium314.keyboard.viettelex
 
 import android.content.Context
+import android.graphics.Canvas
 import com.viettelex.keyboard.AdjacentKeyFixer
 import com.viettelex.keyboard.KeyboardData
 import com.viettelex.keyboard.ReEdit
 import com.viettelex.keyboard.VNSuggest
 import helium314.keyboard.event.Event
+import helium314.keyboard.keyboard.KeyDetector
 import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.keyboard.MainKeyboardView
 import helium314.keyboard.latin.DictionaryFacilitator
 import helium314.keyboard.latin.RichInputConnection
 import helium314.keyboard.latin.WordComposer
@@ -129,9 +132,13 @@ object VietTelexHooks {
     fun finishBoundary(wordComposer: WordComposer) {
         val vt = wordComposer.vietTelexCombiner ?: return
         if (!wordComposer.isComposingWord || wordComposer.isBatchMode) return
-        vt.commitBoundary()
+        val raw = vt.rawKeystrokes ?: wordComposer.typedWord
+        val committed = vt.commitBoundary()
         wordComposer.syncVietTelexState(true, false)
         wordComposer.setAutoCorrection(null)
+        if (TouchDebugOverlay.isEnabled()) {
+            TouchDebugOverlay.onBoundaryCommit(raw, committed, committed, layer2Rescued = false)
+        }
     }
 
     /** A separator was committed; may apply a retroactive English correction to previous words. */
@@ -147,6 +154,15 @@ object VietTelexHooks {
         val vt = wordComposer.vietTelexCombiner ?: return
         vt.resetContext()
         wordComposer.syncVietTelexState(false, false)
+        if (TouchDebugOverlay.isEnabled()) {
+            TouchDebugOverlay.onComposingChanged("", "")
+        }
+    }
+
+    /** Draws the live touch & hitbox debug overlay when enabled in Vietnamese Telex settings. */
+    @JvmStatic
+    fun drawDebugOverlay(view: MainKeyboardView, canvas: Canvas, keyboard: Keyboard?, keyDetector: KeyDetector?) {
+        TouchDebugOverlay.draw(view, canvas, keyboard, keyDetector)
     }
 
     /**
@@ -178,6 +194,9 @@ object VietTelexHooks {
         ) ?: return
         val commitWord = result.bestAutoCommit ?: return
         if (commitWord == wordComposer.typedWord) return
+        if (TouchDebugOverlay.isEnabled()) {
+            TouchDebugOverlay.markLastBoundaryLayer2Rescue(commitWord)
+        }
 
         wordComposer.setAutoCorrection(
             SuggestedWordInfo(

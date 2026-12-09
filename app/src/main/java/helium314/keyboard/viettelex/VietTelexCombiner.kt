@@ -115,11 +115,17 @@ class VietTelexCombiner : Combiner {
                 clearTouchBuffer()
                 val dropped = Cp.dropLast(w, 1)
                 if (dropped.isNotEmpty()) committedPrefix.append(dropped)
+                if (TouchDebugOverlay.isEnabled()) {
+                    TouchDebugOverlay.onComposingChanged(rawKeystrokes.orEmpty(), combiningStateFeedback.toString())
+                }
                 return Event.createConsumedEvent(event)
             }
             if (!engine.isEmpty) {
                 engine.backspace()
                 reconcileTouchEventsAfterBackspace()
+                if (TouchDebugOverlay.isEnabled()) {
+                    TouchDebugOverlay.onComposingChanged(rawKeystrokes.orEmpty(), combiningStateFeedback.toString())
+                }
                 return Event.createConsumedEvent(event)
             }
             if (committedPrefix.isNotEmpty()) {
@@ -128,6 +134,9 @@ class VietTelexCombiner : Combiner {
                 committedPrefix.setLength(0)
                 committedPrefix.append(dropped)
                 if (committedPrefix.isEmpty()) isResumedLocked = false
+                if (TouchDebugOverlay.isEnabled()) {
+                    TouchDebugOverlay.onComposingChanged(rawKeystrokes.orEmpty(), combiningStateFeedback.toString())
+                }
                 return Event.createConsumedEvent(event)
             }
             return event
@@ -210,6 +219,9 @@ class VietTelexCombiner : Combiner {
                 && touchEvents.size + 1 == engine.rawKeystrokes.length
             ) {
                 touchEvents.add(RawTouchEvent(ch, event.x.toFloat(), event.y.toFloat()))
+                if (TouchDebugOverlay.isEnabled()) {
+                    TouchDebugOverlay.onLetterTouch(ch, event.x.toFloat(), event.y.toFloat(), engine.rawKeystrokes, engine.composed)
+                }
             } else {
                 clearTouchBuffer()
                 hasInvalidTouchCoord = true

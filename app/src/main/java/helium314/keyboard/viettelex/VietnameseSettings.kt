@@ -54,6 +54,11 @@ fun createVietnameseSettings(context: Context) = listOf(
     ) {
         SwitchPreference(it, VietTelexSettings.DEFAULT)
     },
+    Setting(context, VietTelexSettings.PREF_DEBUG_TOUCH_OVERLAY,
+        R.string.vn_debug_touch_overlay_title, R.string.vn_debug_touch_overlay_summary
+    ) {
+        SwitchPreference(it, VietTelexSettings.DEFAULT_DEBUG)
+    },
 )
 
 /** Vietnamese Telex options shown on the language (subtype) screen; nothing for other languages. */

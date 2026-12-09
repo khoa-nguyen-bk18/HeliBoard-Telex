@@ -247,4 +247,45 @@ class PreTelexSpatialCorrectorTest {
         println("Coverage audit (vnlexicon.bin vs SyllableValidator): $covered / $total (${"%.2f".format(pct)}%). Uncovered (${uncovered.size}): $uncovered")
         assertTrue(pct >= 98.0, "Expected >= 98% coverage of vnlexicon.bin, got $pct% ($uncovered)")
     }
+
+    @Test
+    fun spatialEvidenceGateBlocksDeadCenterSlangAcronymsAndNames() {
+        val c = newCorrector()
+        for (w in listOf("ko", "dc", "cx", "bt", "ntn", "mik", "git", "phuc", "ngoc", "thik")) {
+            val res = c.correct(tapWord(w), telex.decode(w))
+            assertNull(res?.bestAutoCommit, "Expected null bestAutoCommit for dead-center '$w', got '${res?.bestAutoCommit}'")
+        }
+        // Suggestions remain populated for the suggestion strip (use 'thik', which is not in EnglishWordLookup)
+        val thikRes = c.correct(tapWord("thik"), telex.decode("thik"))
+        assertNotNull(thikRes)
+        assertTrue(thikRes.suggestions.isNotEmpty(), "Expected suggestions to remain available for 'thik'")
+    }
+
+    @Test
+    fun spatialEvidenceGateAllowsBiasedShortWordSlips() {
+        val c = newCorrector()
+
+        // cop -> cô (p biased 0.40f toward o)
+        val cop = tapWord("cop", mapOf(2 to biasedTap('p', 'o', 0.40f)))
+        assertEquals("cô", c.correct(cop, telex.decode("cop"))?.bestAutoCommit)
+
+        // dsi -> đi (s biased 0.40f toward d)
+        val dsi = tapWord("dsi", mapOf(1 to biasedTap('s', 'd', 0.40f)))
+        assertEquals("đi", c.correct(dsi, telex.decode("dsi"))?.bestAutoCommit)
+
+        // meh -> mẹ (h biased 0.40f toward j)
+        val meh = tapWord("meh", mapOf(2 to biasedTap('h', 'j', 0.40f)))
+        assertEquals("mẹ", c.correct(meh, telex.decode("meh"))?.bestAutoCommit)
+
+        // Biased 2-keystroke slang ('vk' with 'k' biased 0.40f toward 'i') must not auto-commit, but still suggests 'vi'
+        val vkBiased = tapWord("vk", mapOf(1 to biasedTap('k', 'i', 0.40f)))
+        val vkRes = c.correct(vkBiased, telex.decode("vk"))
+        assertNull(vkRes?.bestAutoCommit)
+        assertNotNull(vkRes)
+        assertTrue(vkRes.suggestions.contains("vi"))
+
+        // Moderate bias (0.25f) on a 3-letter word ('cop' biased 0.25f toward 'o') must not auto-commit
+        val copWeak = tapWord("cop", mapOf(2 to biasedTap('p', 'o', 0.25f)))
+        assertNull(c.correct(copWeak, telex.decode("cop"))?.bestAutoCommit)
+    }
 }

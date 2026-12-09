@@ -76,6 +76,8 @@ suggestions and autocorrections are derived from the composed word).
 
 **`latin/LatinIME.java`**: `VietTelexHooks.onCreate(this)` at the start of `onCreate`.
 
+**`keyboard/MainKeyboardView.java`**: `onDraw` calls `VietTelexHooks.drawDebugOverlay(this, canvas, getKeyboard(), mKeyDetector)`.
+
 **Vietnamese subtype**: `res/xml/method.xml` (`CombiningRules=viet_telex` on the `vi` subtype),
 `latin/utils/SubtypeLocaleUtils.kt` (`vi` defaults to `viet_telex`),
 `settings/screens/LanguageScreen.kt` (no missing-dictionary dialog for `vi`).

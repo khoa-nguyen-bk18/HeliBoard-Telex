@@ -192,6 +192,10 @@ class PreTelexSpatialCorrector(
     private val duplicateDeletionPenalty: Float = -1.7f,
     private val adjacentDeletionPenalty: Float = -1.75f,
     private val autoCommitThreshold: Float = -6.5f,
+    private val shortSubstMinBaseCost: Float = 0.1225f,
+    private val shortSubstMaxNeighborDist: Float = 0.72f,
+    private val substMinBaseCost: Float = 0.0225f,
+    private val substMaxNeighborDist: Float = 0.92f,
 ) {
     private val twoSigmaSq = 2f * sigma * sigma
     private val workingChars = CharArray(12)
@@ -268,7 +272,12 @@ class PreTelexSpatialCorrector(
                     if (neighborKey.char == origChar) continue
                     workingChars[i] = neighborKey.char
                     val delta = -(normDist * normDist - origCost) / twoSigmaSq
-                    evaluateAndRecord(workingChars, n, baseSpatialScore + delta, allowAutoCommit = true)
+                    evaluateAndRecord(
+                        workingChars,
+                        n,
+                        baseSpatialScore + delta,
+                        allowAutoCommit = hasSubstitutionSpatialEvidence(n, origCost, normDist),
+                    )
                 }
                 workingChars[i] = origChar
             }
@@ -298,7 +307,13 @@ class PreTelexSpatialCorrector(
                 if (i + 1 < n) System.arraycopy(workingChars, i + 1, deleteChars, i, n - i - 1)
                 val penalty = if (isDuplicate) duplicateDeletionPenalty else adjacentDeletionPenalty
                 val scoreWithoutI = baseSpatialScore + baseCosts[i] / twoSigmaSq + penalty
-                evaluateAndRecord(deleteChars, n - 1, scoreWithoutI, allowAutoCommit = n >= 4)
+                val allowDeleteCommit = when {
+                    n < 4 -> false
+                    isDuplicate -> true
+                    n == 4 -> baseCosts[i] >= substMinBaseCost
+                    else -> true
+                }
+                evaluateAndRecord(deleteChars, n - 1, scoreWithoutI, allowAutoCommit = allowDeleteCommit)
             }
         }
 
@@ -332,7 +347,9 @@ class PreTelexSpatialCorrector(
                         workingChars[idx1] = key1.char
                         workingChars[idx2] = key2.char
                         val delta = -((dist1 * dist1 - baseCosts[idx1]) + (dist2 * dist2 - baseCosts[idx2])) / twoSigmaSq
-                        evaluateAndRecord(workingChars, n, baseSpatialScore + delta, allowAutoCommit = true)
+                        val ok1 = key1.char == orig1 || hasSubstitutionSpatialEvidence(n, baseCosts[idx1], dist1)
+                        val ok2 = key2.char == orig2 || hasSubstitutionSpatialEvidence(n, baseCosts[idx2], dist2)
+                        evaluateAndRecord(workingChars, n, baseSpatialScore + delta, allowAutoCommit = ok1 && ok2)
                     }
                 }
                 workingChars[idx1] = orig1
@@ -374,6 +391,13 @@ class PreTelexSpatialCorrector(
             candidates = ranked,
         )
     }
+
+    private fun hasSubstitutionSpatialEvidence(wordLen: Int, origCost: Float, neighborDist: Float): Boolean =
+        when {
+            wordLen <= 2 -> false
+            wordLen == 3 -> origCost >= shortSubstMinBaseCost && neighborDist <= shortSubstMaxNeighborDist
+            else -> origCost >= substMinBaseCost || neighborDist <= substMaxNeighborDist
+        }
 
     private fun keysAreAdjacent(a: Char, b: Char): Boolean {
         val ka = geometry.getKey(a) ?: return false

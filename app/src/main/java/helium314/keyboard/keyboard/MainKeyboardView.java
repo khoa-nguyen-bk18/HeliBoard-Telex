@@ -59,6 +59,7 @@ import helium314.keyboard.latin.utils.KtxKt;
 import helium314.keyboard.latin.utils.LanguageOnSpacebarUtils;
 import helium314.keyboard.latin.utils.Log;
 import helium314.keyboard.latin.utils.TypefaceUtils;
+import helium314.keyboard.viettelex.VietTelexHooks;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -842,6 +843,12 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         canvas.drawText(spaceText, width / 2f, baseline - descent, paint);
         paint.clearShadowLayer();
         paint.setTextScaleX(1.0f);
+    }
+
+    @Override
+    protected void onDraw(@NonNull final Canvas canvas) {
+        super.onDraw(canvas);
+        VietTelexHooks.drawDebugOverlay(this, canvas, getKeyboard(), mKeyDetector);
     }
 
     @Override
