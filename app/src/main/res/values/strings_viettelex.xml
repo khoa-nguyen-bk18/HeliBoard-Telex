@@ -7,14 +7,24 @@
     <string name="vn_free_marking_summary">Allow typing diacritic keys anywhere in the syllable (e.g. thuongw or thuowng)</string>
     <string name="vn_simple_telex_title">Simple Telex</string>
     <string name="vn_simple_telex_summary">Keep \'w\' at word start as \'w\' instead of converting to \'ư\'</string>
+    <string name="vn_vikey_auto_switch_title">Auto-switch EN/VI (ViKey)</string>
+    <string name="vn_vikey_auto_switch_summary">Automatically switch between Vietnamese and English while typing with look-back and 2-tap Backspace undo</string>
     <string name="vn_contextual_english_title">Contextual English recognition</string>
     <string name="vn_contextual_english_summary">Automatically recognize English context to prevent unintended tone marks and restore previous words</string>
     <string name="vn_auto_fix_adjacent_title">Adjacent key suggestion</string>
     <string name="vn_auto_fix_adjacent_summary">Suggest correct words on the suggestion bar when adjacent keys are mistyped</string>
+    <string name="vn_spatial_auto_correct_title">Auto-correct Telex key slips (Spatial)</string>
+    <string name="vn_spatial_auto_correct_summary">Automatically fix nearby-key typos before Telex decoding using touch coordinates (press Backspace to undo)</string>
     <string name="vn_auto_restore_title">Auto-restore English words</string>
     <string name="vn_auto_restore_summary">Automatically revert to original keystrokes for English words or invalid syllables upon word completion</string>
     <string name="vn_live_spell_check_title">Live spell check</string>
     <string name="vn_live_spell_check_summary">Prevent Telex accent composition while typing if it produces an invalid Vietnamese syllable</string>
     <string name="vn_re_edit_words_title">Re-edit typed words</string>
     <string name="vn_re_edit_words_summary">Allow deleting or tapping into a completed word to adjust or re-apply diacritics</string>
+    <string name="vn_dynamic_tapzones_title">Dynamic Telex tapzones</string>
+    <string name="vn_dynamic_tapzones_summary">Dynamically expand touch hitboxes of likely next Vietnamese Telex keys and diacritics</string>
+    <string name="vn_adaptive_touch_offset_title">Adaptive thumb offset (EMA)</string>
+    <string name="vn_adaptive_touch_offset_summary">Learn your personal touch offset per key and hand from clean words to improve hit accuracy</string>
+    <string name="vn_debug_touch_overlay_title">Touch &amp; hitbox debug overlay</string>
+    <string name="vn_debug_touch_overlay_summary">Show live key hitboxes, core deadzones, touch points, and thumb offset stats on keyboard</string>
 </resources>

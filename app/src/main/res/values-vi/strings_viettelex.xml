@@ -7,14 +7,24 @@
     <string name="vn_free_marking_summary">Cho phép gõ phím dấu ở bất kỳ vị trí nào trong âm tiết (vd: thuongw hoặc thuowng)</string>
     <string name="vn_simple_telex_title">Telex đơn giản</string>
     <string name="vn_simple_telex_summary">Phím w ở đầu từ giữ nguyên chữ w thay vì chuyển thành ư</string>
+    <string name="vn_vikey_auto_switch_title">Tự chuyển Anh/Việt (ViKey)</string>
+    <string name="vn_vikey_auto_switch_summary">Tự động chuyển đổi Anh/Việt khi gõ với độ chính xác cao, sửa ngược 1–2 từ trước và hoàn tác bằng 2 nhịp Backspace</string>
     <string name="vn_contextual_english_title">Quyết định theo ngữ cảnh</string>
     <string name="vn_contextual_english_summary">Tự động nhận diện ngữ cảnh tiếng Anh để hạn chế bỏ dấu nhầm và khôi phục từ trước đó</string>
     <string name="vn_auto_fix_adjacent_title">Gợi ý sửa lỗi chạm trượt</string>
     <string name="vn_auto_fix_adjacent_summary">Đề xuất từ đúng trên thanh gợi ý khi bấm nhầm phím kề cạnh</string>
+    <string name="vn_spatial_auto_correct_title">Tự sửa lỗi chạm trượt Telex (Tọa độ)</string>
+    <string name="vn_spatial_auto_correct_summary">Tự động sửa phím gõ lệch trước khi giải mã Telex dựa trên tọa độ chạm (nhấn Backspace để hoàn tác)</string>
     <string name="vn_auto_restore_title">Tự khôi phục từ Tiếng Anh</string>
     <string name="vn_auto_restore_summary">Tự động trả về chuỗi phím gốc cho từ tiếng Anh hoặc âm tiết không hợp lệ khi kết thúc từ</string>
     <string name="vn_live_spell_check_title">Kiểm tra chính tả khi gõ</string>
     <string name="vn_live_spell_check_summary">Ngăn ghép dấu Telex ngay khi đang gõ nếu tạo ra âm tiết tiếng Việt sai chính tả</string>
     <string name="vn_re_edit_words_title">Sửa dấu từ đã gõ</string>
     <string name="vn_re_edit_words_summary">Cho phép xóa hoặc chạm lại vào từ đã gõ xong để tiếp tục thêm/sửa dấu</string>
+    <string name="vn_dynamic_tapzones_title">Vùng chạm động cho Telex</string>
+    <string name="vn_dynamic_tapzones_summary">Tự động mở rộng vùng chạm ẩn cho các phím chữ và phím dấu Telex tiếp theo có xác suất cao</string>
+    <string name="vn_adaptive_touch_offset_title">Tự hiệu chỉnh độ lệch ngón tay (EMA)</string>
+    <string name="vn_adaptive_touch_offset_summary">Học độ lệch chạm cá nhân theo từng phím và từng tay từ các từ gõ chuẩn để tăng độ chính xác</string>
+    <string name="vn_debug_touch_overlay_title">Lớp phủ gỡ lỗi vùng chạm (Hitbox)</string>
+    <string name="vn_debug_touch_overlay_summary">Hiển thị vùng chạm phím, vùng lõi an toàn, điểm chạm và độ lệch ngón tay theo thời gian thực</string>
 </resources>

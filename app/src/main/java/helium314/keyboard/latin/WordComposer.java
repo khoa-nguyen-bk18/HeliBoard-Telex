@@ -9,6 +9,8 @@ package helium314.keyboard.latin;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.viettelex.keyboard.RawTouchEvent;
+
 import helium314.keyboard.event.CombinerChain;
 import helium314.keyboard.event.Event;
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode;
@@ -23,6 +25,7 @@ import helium314.keyboard.viettelex.VietTelexCombiner;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 /**
  * A place to store the currently composing word with information such as adjacent key codes as well
@@ -50,6 +53,7 @@ public final class WordComposer {
     // Cache these values for performance
     private CharSequence mTypedWordCache;
     private String mVietTelexRawKeystrokes;
+    private List<RawTouchEvent> mVietTelexTouchEvents;
     private int mCapsCount;
     private int mDigitsCount;
     private CapsMode mCapitalizedMode;
@@ -92,6 +96,7 @@ public final class WordComposer {
         mRejectedBatchModeSuggestion = other.mRejectedBatchModeSuggestion;
         mTypedWordCache = other.mTypedWordCache;
         mVietTelexRawKeystrokes = other.mVietTelexRawKeystrokes;
+        mVietTelexTouchEvents = other.mVietTelexTouchEvents;
         mCombiningSpec = other.mCombiningSpec;
         mCapsCount = other.mCapsCount;
         mDigitsCount = other.mDigitsCount;
@@ -139,6 +144,7 @@ public final class WordComposer {
         mTypedWordCache = mCombinerChain.getComposingWordWithCombiningFeedback();
         final VietTelexCombiner vt = mCombinerChain.getVietTelexCombiner();
         mVietTelexRawKeystrokes = vt != null ? vt.getRawKeystrokes() : null;
+        mVietTelexTouchEvents = vt != null ? vt.getRawTouchEvents() : null;
         mCodePointSize = Character.codePointCount(mTypedWordCache, 0, mTypedWordCache.length());
         if (vt != null) recountCaseFromTypedWord();
         mCursorPositionWithinWord += mCodePointSize - oldSize;
@@ -386,6 +392,11 @@ public final class WordComposer {
 
     public String getVietTelexRawKeystrokes() {
         return mVietTelexRawKeystrokes;
+    }
+
+    @Nullable
+    public List<RawTouchEvent> getVietTelexTouchEvents() {
+        return mVietTelexTouchEvents;
     }
 
     public boolean hasVietTelexCombiner() {

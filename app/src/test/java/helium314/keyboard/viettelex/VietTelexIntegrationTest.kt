@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.viettelex
 
+import com.viettelex.keyboard.MapKeyboardGeometry
 import helium314.keyboard.event.Event
 import helium314.keyboard.viettelex.VietTelexCombiner
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.WordComposer
+import helium314.keyboard.latin.common.Constants
+import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import helium314.keyboard.latin.settings.Settings
@@ -27,6 +30,66 @@ class VietTelexIntegrationTest {
         val field = Settings::class.java.getDeclaredField("mSettingsValues").apply { isAccessible = true }
         field.set(Settings.getInstance(), null)
         VietTelexSettings.current = null
+    }
+
+    @AfterTest
+    fun clearGeometryOverride() {
+        SpatialCorrectionManager.testGeometryOverride = null
+    }
+
+    @Test
+    fun testTouchEventsTrackThroughMidWordBackspace() {
+        val combiner = VietTelexCombiner()
+        fun tap(ch: Char, x: Int, y: Int) {
+            combiner.processEvent(arrayListOf(), Event.createSoftwareKeypressEvent(ch.code, 0, x, y, false))
+        }
+        tap('n', 650, 350)
+        tap('u', 650, 70)
+        tap('z', 150, 350)
+        combiner.processEvent(
+            arrayListOf(),
+            Event.createSoftwareKeypressEvent(
+                Event.NOT_A_CODE_POINT, KeyCode.DELETE, 0,
+                Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false
+            )
+        )
+        tap('q', 95, 70)
+        tap('a', 100, 210)
+        tap('x', 250, 350)
+
+        val events = combiner.rawTouchEvents
+        assertEquals(5, events?.size)
+        assertEquals(listOf('n', 'u', 'q', 'a', 'x'), events?.map { it.pressedChar })
+        assertEquals(listOf(650f, 650f, 95f, 100f, 250f), events?.map { it.touchX })
+        assertEquals(listOf(350f, 70f, 70f, 210f, 350f), events?.map { it.touchY })
+    }
+
+    @Test
+    fun testSpatialAddSuggestionsPromotesClosestCandidate() {
+        VietTelexSettings.current = VietTelexSettings.Values()
+        val geom = MapKeyboardGeometry.qwertyDefault(keyWidth = 100f, keyHeight = 140f)
+        SpatialCorrectionManager.testGeometryOverride = geom
+
+        val wc = WordComposer()
+        wc.restartCombining("viet_telex")
+        // Type "dsau" with 's' biased right toward 'd'
+        val sKey = geom.getKey('s')!!
+        val dKey = geom.getKey('d')!!
+        val coords = mapOf(
+            0 to (geom.getKey('d')!!.centerX to geom.getKey('d')!!.centerY),
+            1 to (sKey.centerX + (dKey.centerX - sKey.centerX) * 0.45f to sKey.centerY),
+            2 to (geom.getKey('a')!!.centerX to geom.getKey('a')!!.centerY),
+            3 to (geom.getKey('u')!!.centerX to geom.getKey('u')!!.centerY),
+        )
+        "dsau".forEachIndexed { idx, ch ->
+            val (x, y) = coords[idx]!!
+            val ev = Event.createSoftwareKeypressEvent(ch.code, 0, x.toInt(), y.toInt(), false)
+            wc.applyProcessedEvent(wc.processEvent(ev))
+        }
+
+        val container = ArrayList<SuggestedWordInfo>()
+        VietTelexHooks.addSuggestions(wc, wc.typedWord, container, Locale.forLanguageTag("vi"))
+        assertEquals("đau", container.firstOrNull()?.word)
     }
 
     @Test

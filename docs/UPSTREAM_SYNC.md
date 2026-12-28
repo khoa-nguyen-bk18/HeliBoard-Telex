@@ -8,6 +8,7 @@ merged with few conflicts:
 |---|---|---|
 | Telex engine, lexicon, slip correction (pure Kotlin/JVM) | `viettelex-core/` | no |
 | Glue to HeliBoard: combiner, hooks, settings, settings UI | `app/src/main/java/helium314/keyboard/viettelex/` | no |
+| Native ViKey EN/VI auto-switch oracle (C++17/JNI) | `app/src/main/jni/vikey/`, `app/src/main/jni/vikey_autoswitch_jni.cpp` | no |
 | UI strings | `res/values*/strings_viettelex.xml` | no |
 | One-line hook calls | the files listed below | yes, small |
 
@@ -57,24 +58,28 @@ change makes a hook stop running even if the engine tests still pass, so check i
   `VietTelexHooks.noteBoundaryCharacter` after the separator
 - `restartSuggestionsAfterDelete`: final `else` calls `VietTelexHooks.reopenAfterDelete`
 - `resetEntireInputState`: `VietTelexHooks.resetContext`
-- `commitTyped`, `commitCurrentAutoCorrection`: `VietTelexHooks.finishBoundary`
+- `commitTyped`, `commitCurrentAutoCorrection`: `VietTelexHooks.finishBoundary` (and `VietTelexHooks.resolveBoundaryAutoCorrection` after `performUpdateSuggestionStripSync`)
 
-**`latin/WordComposer.java`**: raw keystroke cache (`mVietTelexRawKeystrokes`, copied in the copy
+**`latin/WordComposer.java`**: raw keystroke and touch-event cache (`mVietTelexRawKeystrokes`, `mVietTelexTouchEvents`, copied in the copy
 constructor together with `mCombiningSpec`), cursor-at-end notification in
 `setCursorPositionWithinWord`, Vietnamese branches in `setBatchInputWord` / `setComposingWord`
 (resume the word without replaying it through the combiner), the accessors
-`getVietTelexRawKeystrokes`, `hasVietTelexCombiner`, `getVietTelexCombiner`, `syncVietTelexState`, and
+`getVietTelexRawKeystrokes`, `getVietTelexTouchEvents`, `hasVietTelexCombiner`, `getVietTelexCombiner`, `syncVietTelexState`, and
 `recountCaseFromTypedWord()` (called from `refreshTypedWordCache` and `applyProcessedEvent`: combiner
 keys never reach the per-key caps/digit counting, so the case flags HeliBoard uses to capitalize
 suggestions and autocorrections are derived from the composed word).
 
-**`latin/suggestions/Suggest.kt`**: `VietTelexHooks.addSuggestions(...)` after
+**`latin/suggestions/Suggest.kt`**: `VietTelexHooks.addSuggestions(...)` (with `keyboard` and `mDictionaryFacilitator`) after
 `makeFirstTwoSuggestionsNonEmoji`.
 
 **`event/CombinerChain.kt`**: `viet_telex` → `VietTelexCombiner`, `vietTelexCombiner`,
 `refreshStateFeedback`.
 
 **`latin/LatinIME.java`**: `VietTelexHooks.onCreate(this)` at the start of `onCreate`.
+
+**`keyboard/MainKeyboardView.java`**: `onDraw` calls `VietTelexHooks.drawDebugOverlay(this, canvas, getKeyboard(), mKeyDetector)`.
+
+**`keyboard/KeyDetector.java`**: `detectHitKey` delegates to `VietTelexHooks.resolveDynamicHitKey(mKeyboard, touchX, touchY, primaryKey)`.
 
 **Vietnamese subtype**: `res/xml/method.xml` (`CombiningRules=viet_telex` on the `vi` subtype),
 `latin/utils/SubtypeLocaleUtils.kt` (`vi` defaults to `viet_telex`),
@@ -91,5 +96,5 @@ upstream PR): `PREF_SUGGESTIONS_IN_STRIP` in `latin/settings/Settings.java`, `De
 strings in `res/values*/strings_fork.xml`.
 
 **Fork build/branding** (not Vietnamese logic): `settings.gradle` and `app/build.gradle.kts`
-(`:viettelex-core`, arm64 only), `jni/Application.mk`, `res/values/donottranslate.xml` (app name),
-`README.md`, `.github/workflows/build-debug-apk.yml`.
+(`:viettelex-core`, arm64 only), `jni/Application.mk`, `jni/Android.mk` (`vikey_autoswitch` module),
+`res/values/donottranslate.xml` (app name), `README.md`, `.github/workflows/build-debug-apk.yml`.

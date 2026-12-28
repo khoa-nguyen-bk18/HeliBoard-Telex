@@ -48,4 +48,10 @@ internal class WordSet(words: Collection<String>) {
             i = (i + 1) and mask
         }
     }
+
+    inline fun forEach(action: (String) -> Unit) {
+        for (entry in table) {
+            if (entry != null) action(entry)
+        }
+    }
 }

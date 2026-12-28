@@ -24,6 +24,11 @@ fun createVietnameseSettings(context: Context) = listOf(
     ) {
         SwitchPreference(it, VietTelexSettings.DEFAULT)
     },
+    Setting(context, VietTelexSettings.PREF_VIKEY_AUTO_SWITCH,
+        R.string.vn_vikey_auto_switch_title, R.string.vn_vikey_auto_switch_summary
+    ) {
+        SwitchPreference(it, VietTelexSettings.DEFAULT)
+    },
     Setting(context, VietTelexSettings.PREF_CONTEXTUAL_ENGLISH,
         R.string.vn_contextual_english_title, R.string.vn_contextual_english_summary
     ) {
@@ -31,6 +36,11 @@ fun createVietnameseSettings(context: Context) = listOf(
     },
     Setting(context, VietTelexSettings.PREF_AUTO_FIX_ADJACENT,
         R.string.vn_auto_fix_adjacent_title, R.string.vn_auto_fix_adjacent_summary
+    ) {
+        SwitchPreference(it, VietTelexSettings.DEFAULT)
+    },
+    Setting(context, VietTelexSettings.PREF_SPATIAL_AUTO_CORRECT,
+        R.string.vn_spatial_auto_correct_title, R.string.vn_spatial_auto_correct_summary
     ) {
         SwitchPreference(it, VietTelexSettings.DEFAULT)
     },
@@ -48,6 +58,21 @@ fun createVietnameseSettings(context: Context) = listOf(
         R.string.vn_re_edit_words_title, R.string.vn_re_edit_words_summary
     ) {
         SwitchPreference(it, VietTelexSettings.DEFAULT)
+    },
+    Setting(context, VietTelexSettings.PREF_DYNAMIC_TAPZONES,
+        R.string.vn_dynamic_tapzones_title, R.string.vn_dynamic_tapzones_summary
+    ) {
+        SwitchPreference(it, VietTelexSettings.DEFAULT)
+    },
+    Setting(context, VietTelexSettings.PREF_ADAPTIVE_TOUCH_OFFSET,
+        R.string.vn_adaptive_touch_offset_title, R.string.vn_adaptive_touch_offset_summary
+    ) {
+        SwitchPreference(it, VietTelexSettings.DEFAULT)
+    },
+    Setting(context, VietTelexSettings.PREF_DEBUG_TOUCH_OVERLAY,
+        R.string.vn_debug_touch_overlay_title, R.string.vn_debug_touch_overlay_summary
+    ) {
+        SwitchPreference(it, VietTelexSettings.DEFAULT_DEBUG)
     },
 )
 

@@ -96,6 +96,22 @@ LOCAL_LDFLAGS += -ldl
 LOCAL_LDFLAGS += -Wl,--build-id=none
 
 include $(BUILD_SHARED_LIBRARY)
+######################################
+include $(CLEAR_VARS)
+
+LOCAL_MODULE := vikey_autoswitch
+LOCAL_C_INCLUDES := $(LOCAL_PATH)/vikey $(LOCAL_PATH)/vikey/platforms
+LOCAL_SRC_FILES := \
+    vikey_autoswitch_jni.cpp \
+    vikey/Engine.cpp \
+    vikey/Vietnamese.cpp \
+    vikey/SmartSwitchKey.cpp \
+    vikey/Driver.cpp
+LOCAL_CPPFLAGS := -std=c++17 -O2 -w -fvisibility=hidden
+LOCAL_LDLIBS := -llog
+LOCAL_LDFLAGS += -Wl,-z,max-page-size=16384 -Wl,--build-id=none
+
+include $(BUILD_SHARED_LIBRARY)
 #################### Clean up the tmp vars
 include $(LOCAL_PATH)/CleanupNativeFileList.mk
 

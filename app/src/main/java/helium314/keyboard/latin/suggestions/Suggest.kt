@@ -116,7 +116,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         val firstOccurrenceOfTypedWordInSuggestions = SuggestedWordInfo.removeDupsAndTypedWord(capitalizedTypedWord, suggestionsContainer)
         makeFirstTwoSuggestionsNonEmoji(suggestionsContainer)
 
-        VietTelexHooks.addSuggestions(wordComposer, typedWordString, suggestionsContainer, mDictionaryFacilitator.currentLocale)
+        VietTelexHooks.addSuggestions(wordComposer, typedWordString, suggestionsContainer, mDictionaryFacilitator.currentLocale, keyboard, mDictionaryFacilitator)
 
         val (allowsToBeAutoCorrected, hasAutoCorrection) = shouldBeAutoCorrected(
             trailingSingleQuotesCount,

@@ -2,6 +2,7 @@
 package helium314.keyboard.viettelex
 
 import com.viettelex.keyboard.Cp
+import com.viettelex.keyboard.RawTouchEvent
 import com.viettelex.keyboard.ReEdit
 import com.viettelex.telexcore.TelexAction
 import com.viettelex.telexcore.TelexEngine
@@ -9,6 +10,7 @@ import helium314.keyboard.event.Combiner
 import helium314.keyboard.event.Event
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.RichInputConnection
+import helium314.keyboard.latin.common.Constants
 import helium314.keyboard.latin.common.StringUtils
 import helium314.keyboard.latin.settings.Settings
 import java.util.ArrayList
@@ -17,21 +19,84 @@ import java.util.ArrayList
  * Vietnamese Telex combiner powered by [TelexEngine] from VietTelex.
  */
 class VietTelexCombiner : Combiner {
+    data class BoundarySpatialSnapshot(
+        val events: List<RawTouchEvent>,
+        val rawString: String,
+        val wasEnglishRun: Boolean,
+        val hadBackspace: Boolean = false,
+        val snappedFlags: BooleanArray = BooleanArray(0),
+    )
+
     val engine = TelexEngine()
     private val committedPrefix = StringBuilder()
     private var pendingSeedWord: String? = null
     private var boundaryCommittedWord: String? = null
     private var isResumedLocked = false
     var cursorAtWordEnd = true
+    var autoEnglishMode: Boolean = false
+        private set
+    private val recentCommittedWords = ArrayDeque<String>(4)
+    internal var lastAutoSwitchWord: String? = null
+        private set
+    private var reopenedFromAutoSwitch = false
+
+    private val touchEvents = ArrayList<RawTouchEvent>(16)
+    private val snappedFlags = ArrayList<Boolean>(16)
+    private var hadBackspaceInWord = false
+    private var hasInvalidTouchCoord = false
+    var lastBoundarySnapshot: BoundarySpatialSnapshot? = null
+        private set
+
+    private fun clearTouchBuffer() {
+        touchEvents.clear()
+        snappedFlags.clear()
+        hadBackspaceInWord = false
+        hasInvalidTouchCoord = false
+    }
+
+    private fun reconcileTouchEventsAfterBackspace() {
+        hadBackspaceInWord = true
+        if (hasInvalidTouchCoord) return
+        val surviving = engine.rawKeystrokes
+        if (surviving.isEmpty()) {
+            touchEvents.clear()
+            snappedFlags.clear()
+            return
+        }
+        val reconciled = ArrayList<RawTouchEvent>(surviving.length)
+        val reconciledSnaps = ArrayList<Boolean>(surviving.length)
+        var ti = 0
+        for (si in surviving.indices) {
+            val ch = surviving[si]
+            while (ti < touchEvents.size && touchEvents[ti].pressedChar != ch) {
+                ti++
+            }
+            if (ti >= touchEvents.size) {
+                clearTouchBuffer()
+                hasInvalidTouchCoord = true
+                return
+            }
+            reconciled.add(touchEvents[ti])
+            reconciledSnaps.add(if (ti < snappedFlags.size) snappedFlags[ti] else false)
+            ti++
+        }
+        touchEvents.clear()
+        touchEvents.addAll(reconciled)
+        snappedFlags.clear()
+        snappedFlags.addAll(reconciledSnaps)
+    }
 
     fun syncSettings(vs: VietTelexSettings.Values? = VietTelexSettings.current) {
         if (vs == null) return
+        VikeyAutoSwitchOracle.syncSettings(vs)
+        val vikeyOn = VikeyAutoSwitchOracle.isEnabled
         engine.freeMarking = vs.freeMarking
         engine.simpleTelex = vs.simpleTelex
-        engine.contextualEnglish = vs.contextualEnglish
-        engine.retroactiveEnglish = vs.contextualEnglish
+        engine.contextualEnglish = if (vikeyOn) false else vs.contextualEnglish
+        engine.retroactiveEnglish = if (vikeyOn) false else vs.contextualEnglish
         engine.liveSpellCheck = vs.liveSpellCheck
-        engine.eagerEnglishRestore = vs.autoRestore
+        engine.eagerEnglishRestore = if (vikeyOn) false else vs.autoRestore
+        autoEnglishMode = if (vikeyOn) VikeyAutoSwitchOracle.isEnglishMode else false
     }
 
     val isEmpty: Boolean
@@ -46,6 +111,17 @@ class VietTelexCombiner : Combiner {
             return pendingSeedWord
         }
 
+    val rawTouchEvents: List<RawTouchEvent>?
+        get() {
+            if (hasInvalidTouchCoord || committedPrefix.isNotEmpty() || pendingSeedWord != null || isResumedLocked) {
+                return null
+            }
+            if (touchEvents.isEmpty() || touchEvents.size != engine.rawKeystrokes.length) {
+                return null
+            }
+            return ArrayList(touchEvents)
+        }
+
     override fun processEvent(previousEvents: ArrayList<Event>?, event: Event): Event {
         val sv = Settings.getValues()
         val vs = VietTelexSettings.current
@@ -54,21 +130,56 @@ class VietTelexCombiner : Combiner {
         if (event.keyCode == KeyCode.DELETE) {
             if (!cursorAtWordEnd) return event
             boundaryCommittedWord = null
+            lastBoundarySnapshot = null
+            if (VikeyAutoSwitchOracle.isEnabled && !isEmpty) {
+                val undoEdit = VikeyAutoSwitchOracle.onBackspace()
+                if (undoEdit != null) {
+                    reopenedFromAutoSwitch = false
+                    lastAutoSwitchWord = null
+                    engine.reset()
+                    committedPrefix.setLength(0)
+                    pendingSeedWord = null
+                    clearTouchBuffer()
+                    hasInvalidTouchCoord = true
+                    isResumedLocked = false
+                    autoEnglishMode = VikeyAutoSwitchOracle.isEnglishMode
+                    if (undoEdit.text.isNotEmpty()) {
+                        committedPrefix.append(undoEdit.text)
+                    }
+                    return Event.createConsumedEvent(event)
+                }
+            }
+            reopenedFromAutoSwitch = false
             pendingSeedWord?.let { w ->
                 pendingSeedWord = null
+                clearTouchBuffer()
                 val dropped = Cp.dropLast(w, 1)
                 if (dropped.isNotEmpty()) committedPrefix.append(dropped)
+                if (TouchDebugOverlay.isEnabled()) {
+                    TouchDebugOverlay.onComposingChanged(rawKeystrokes.orEmpty(), combiningStateFeedback.toString())
+                }
+                DynamicTapzoneController.onBackspace(combiningStateFeedback.toString(), rawKeystrokes.orEmpty(), engine.previousWordEnglish, cursorAtWordEnd, isResumedLocked)
                 return Event.createConsumedEvent(event)
             }
             if (!engine.isEmpty) {
                 engine.backspace()
+                reconcileTouchEventsAfterBackspace()
+                if (TouchDebugOverlay.isEnabled()) {
+                    TouchDebugOverlay.onComposingChanged(rawKeystrokes.orEmpty(), combiningStateFeedback.toString())
+                }
+                DynamicTapzoneController.onBackspace(engine.composed, engine.rawKeystrokes, engine.previousWordEnglish, cursorAtWordEnd, isResumedLocked)
                 return Event.createConsumedEvent(event)
             }
             if (committedPrefix.isNotEmpty()) {
+                clearTouchBuffer()
                 val dropped = Cp.dropLast(committedPrefix.toString(), 1)
                 committedPrefix.setLength(0)
                 committedPrefix.append(dropped)
                 if (committedPrefix.isEmpty()) isResumedLocked = false
+                if (TouchDebugOverlay.isEnabled()) {
+                    TouchDebugOverlay.onComposingChanged(rawKeystrokes.orEmpty(), combiningStateFeedback.toString())
+                }
+                DynamicTapzoneController.onBackspace(combiningStateFeedback.toString(), rawKeystrokes.orEmpty(), engine.previousWordEnglish, cursorAtWordEnd, isResumedLocked)
                 return Event.createConsumedEvent(event)
             }
             return event
@@ -106,14 +217,19 @@ class VietTelexCombiner : Combiner {
         }
 
         boundaryCommittedWord = null
+        lastBoundarySnapshot = null
 
         if (isResumedLocked) {
+            clearTouchBuffer()
+            hasInvalidTouchCoord = true
             committedPrefix.appendCodePoint(codePoint)
             return Event.createConsumedEvent(event)
         }
 
         pendingSeedWord?.let { w ->
             pendingSeedWord = null
+            clearTouchBuffer()
+            hasInvalidTouchCoord = true
             if (codePoint in 'a'.code..'z'.code || codePoint in 'A'.code..'Z'.code) {
                 val ch = codePoint.toChar()
                 if (engine.seed(w)) {
@@ -139,14 +255,58 @@ class VietTelexCombiner : Combiner {
         }
 
         if (codePoint in 'a'.code..'z'.code || codePoint in 'A'.code..'Z'.code) {
-            engine.feed(codePoint.toChar())
+            val ch = codePoint.toChar()
+            reopenedFromAutoSwitch = false
+            lastAutoSwitchWord = null
+            if (VikeyAutoSwitchOracle.isEnabled) {
+                val midSwitch = VikeyAutoSwitchOracle.onCharacter(ch)
+                if (midSwitch != null) {
+                    autoEnglishMode = VikeyAutoSwitchOracle.isEnglishMode
+                    engine.reset()
+                    committedPrefix.setLength(0)
+                    committedPrefix.append(midSwitch.text)
+                    clearTouchBuffer()
+                    hasInvalidTouchCoord = true
+                    return Event.createConsumedEvent(event)
+                }
+                if (autoEnglishMode) {
+                    clearTouchBuffer()
+                    hasInvalidTouchCoord = true
+                    committedPrefix.append(ch)
+                    return Event.createConsumedEvent(event)
+                }
+            }
+            engine.feed(ch)
+            val geoChar = DynamicTapzoneController.onLetterCommitted(
+                ch, engine.composed, engine.rawKeystrokes,
+                engine.previousWordEnglish, cursorAtWordEnd, isResumedLocked,
+            )
+            if (!hasInvalidTouchCoord && committedPrefix.isEmpty()
+                && Constants.isValidCoordinate(event.x) && Constants.isValidCoordinate(event.y)
+                && touchEvents.size + 1 == engine.rawKeystrokes.length
+            ) {
+                touchEvents.add(RawTouchEvent(ch, event.x.toFloat(), event.y.toFloat()))
+                snappedFlags.add(geoChar != ch.lowercaseChar())
+                if (TouchDebugOverlay.isEnabled()) {
+                    TouchDebugOverlay.onLetterTouch(ch, event.x.toFloat(), event.y.toFloat(), engine.rawKeystrokes, engine.composed, geometricChar = geoChar)
+                }
+            } else {
+                clearTouchBuffer()
+                hasInvalidTouchCoord = true
+            }
             return Event.createConsumedEvent(event)
         }
 
+        clearTouchBuffer()
+        hasInvalidTouchCoord = true
         if (!engine.isEmpty) {
             committedPrefix.append(engine.commitText(vs?.autoRestore ?: true))
         }
         if (codePoint <= 0xFFFF) {
+            if (VikeyAutoSwitchOracle.isEnabled) {
+                VikeyAutoSwitchOracle.onCharacter(codePoint.toChar())
+                autoEnglishMode = VikeyAutoSwitchOracle.isEnglishMode
+            }
             engine.noteBoundaryCharacter(codePoint.toChar())
         }
         committedPrefix.appendCodePoint(codePoint)
@@ -163,15 +323,34 @@ class VietTelexCombiner : Combiner {
         boundaryCommittedWord?.let { return it }
         pendingSeedWord?.let { w ->
             pendingSeedWord = null
+            clearTouchBuffer()
+            lastBoundarySnapshot = null
             boundaryCommittedWord = w
             return w
         }
-        val autoRestore = vs?.autoRestore ?: true
+        val validTouch = rawTouchEvents
+        lastBoundarySnapshot = if (validTouch != null && !engine.isEmpty) {
+            BoundarySpatialSnapshot(
+                events = validTouch,
+                rawString = engine.rawKeystrokes,
+                wasEnglishRun = engine.previousWordEnglish,
+                hadBackspace = hadBackspaceInWord,
+                snappedFlags = BooleanArray(snappedFlags.size) { i -> snappedFlags[i] },
+            )
+        } else {
+            null
+        }
+        clearTouchBuffer()
+        val autoRestore = if (VikeyAutoSwitchOracle.isEnabled) false else (vs?.autoRestore ?: true)
         val tail = if (!engine.isEmpty) engine.commitText(autoRestore) else ""
         val result = if (committedPrefix.isEmpty()) tail else committedPrefix.toString() + tail
         committedPrefix.setLength(0)
         isResumedLocked = false
         boundaryCommittedWord = result
+        if (result.isNotEmpty()) {
+            if (recentCommittedWords.size >= 3) recentCommittedWords.removeFirst()
+            recentCommittedWords.addLast(result)
+        }
         return result
     }
 
@@ -182,6 +361,31 @@ class VietTelexCombiner : Combiner {
     fun noteBoundaryCharacter(ch: Char, connection: RichInputConnection? = null) {
         val vs = VietTelexSettings.current
         syncSettings(vs)
+        if (VikeyAutoSwitchOracle.isEnabled) {
+            val edit = VikeyAutoSwitchOracle.onBoundary(ch)
+            autoEnglishMode = VikeyAutoSwitchOracle.isEnglishMode
+            if (edit != null && ch != '\n' && connection != null && !connection.hasSelection()) {
+                val applied = applyVikeyBoundaryEdit(edit, ch, connection)
+                if (applied) {
+                    val replacedWords = edit.text.removeSuffix(ch.toString()).split(' ')
+                    lastAutoSwitchWord = if (replacedWords.size == 1 && edit.text.endsWith(ch)) replacedWords[0] else null
+                    recentCommittedWords.clear()
+                    if (ch == ' ') {
+                        for (w in replacedWords) {
+                            if (w.isNotEmpty()) {
+                                if (recentCommittedWords.size >= 3) recentCommittedWords.removeFirst()
+                                recentCommittedWords.addLast(w)
+                            }
+                        }
+                    }
+                    engine.forgetLastCommit()
+                    return
+                }
+            }
+            lastAutoSwitchWord = null
+            if (ch != ' ') recentCommittedWords.clear()
+            return
+        }
         engine.noteBoundaryCharacter(ch)
         val retro = engine.pendingRetroCorrection
         if (retro != null && !retro.flipBack && (vs?.contextualEnglish ?: true) && (vs?.autoRestore ?: true)
@@ -196,6 +400,51 @@ class VietTelexCombiner : Combiner {
         }
     }
 
+    private fun applyVikeyBoundaryEdit(
+        edit: VikeyAutoSwitchOracle.SwitchEdit,
+        breakChar: Char,
+        connection: RichInputConnection,
+    ): Boolean {
+        val body = if (edit.text.endsWith(breakChar)) edit.text.dropLast(1) else edit.text
+        val wordCount = if (body.isEmpty()) 1 else body.count { it == ' ' } + 1
+        if (recentCommittedWords.size >= wordCount) {
+            val expectedWords = recentCommittedWords.toList().takeLast(wordCount).joinToString(" ")
+            val expected = expectedWords + breakChar
+            val before = connection.getTextBeforeCursor(expected.length + 4, 0)?.toString()
+            if (before != null && before.endsWith(expected)) {
+                connection.deleteTextBeforeCursor(expected.length)
+                connection.commitText(edit.text, 1)
+                return true
+            }
+        }
+        val fallbackDelete = edit.deleteCount + 1
+        val before = connection.getTextBeforeCursor(fallbackDelete + 2, 0)?.toString()
+        if (before != null && before.length >= fallbackDelete && before.endsWith(breakChar)) {
+            connection.deleteTextBeforeCursor(fallbackDelete)
+            connection.commitText(edit.text, 1)
+            return true
+        }
+        return false
+    }
+
+    /**
+     * Reopen the word just committed by ViKey auto-switch when Backspace deletes the trailing
+     * separator, so a second immediate Backspace triggers ViKey's 2-tap Undo.
+     */
+    internal fun reopenAutoSwitchWord(word: String) {
+        engine.reset()
+        committedPrefix.setLength(0)
+        committedPrefix.append(word)
+        pendingSeedWord = null
+        boundaryCommittedWord = null
+        lastBoundarySnapshot = null
+        clearTouchBuffer()
+        hasInvalidTouchCoord = true
+        isResumedLocked = false
+        cursorAtWordEnd = true
+        reopenedFromAutoSwitch = true
+    }
+
     /**
      * Resume composition on an already-typed [word] (e.g. when backspacing a boundary or touching a word).
      */
@@ -205,6 +454,8 @@ class VietTelexCombiner : Combiner {
         committedPrefix.setLength(0)
         pendingSeedWord = null
         boundaryCommittedWord = null
+        lastBoundarySnapshot = null
+        clearTouchBuffer()
         isResumedLocked = false
         cursorAtWordEnd = true
         if (word.isEmpty()) return
@@ -249,6 +500,8 @@ class VietTelexCombiner : Combiner {
         committedPrefix.setLength(0)
         pendingSeedWord = null
         boundaryCommittedWord = null
+        lastBoundarySnapshot = null
+        clearTouchBuffer()
         isResumedLocked = false
         cursorAtWordEnd = true
         if (engine.seed(word)) return true
@@ -277,6 +530,8 @@ class VietTelexCombiner : Combiner {
         committedPrefix.setLength(0)
         pendingSeedWord = null
         boundaryCommittedWord = null
+        lastBoundarySnapshot = null
+        clearTouchBuffer()
         isResumedLocked = false
         cursorAtWordEnd = true
     }
@@ -284,9 +539,16 @@ class VietTelexCombiner : Combiner {
     fun resetContext() {
         engine.reset()
         engine.resetContext()
+        VikeyAutoSwitchOracle.resetContext(resetToVietnamese = true)
+        autoEnglishMode = false
+        recentCommittedWords.clear()
+        lastAutoSwitchWord = null
+        reopenedFromAutoSwitch = false
         committedPrefix.setLength(0)
         pendingSeedWord = null
         boundaryCommittedWord = null
+        lastBoundarySnapshot = null
+        clearTouchBuffer()
         isResumedLocked = false
         cursorAtWordEnd = true
     }

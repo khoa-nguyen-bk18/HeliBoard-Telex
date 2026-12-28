@@ -970,3 +970,57 @@ internal fun parseWords(list: String): HashSet<String> {
     }
     return set
 }
+
+/** Public English word lookup across all built-in English tables for bilingual protection. */
+object EnglishWordLookup {
+    private val extraCommonTechWords = hashSetOf(
+        "fix", "bug", "log", "query", "google", "android", "server", "client",
+        "config", "build", "debug", "dev", "git", "ssh", "npm", "pip", "cli",
+        "sdk", "apk", "ram", "cpu", "gpu", "ssd", "usb", "rgb", "png", "jpg",
+        "zip", "tar", "exe", "bin", "src", "lib", "doc", "tab", "nav", "box", "btn",
+    )
+
+    fun isKnownEnglishWord(lowerAscii: String): Boolean =
+        extraCommonTechWords.contains(lowerAscii) ||
+            EnglishCollisions.words.contains(lowerAscii) ||
+            EnglishContextWords.words.contains(lowerAscii) ||
+            EnglishContextWords.restoreOnly.contains(lowerAscii) ||
+            EnglishContextWords.neutralLoanwords.contains(lowerAscii) ||
+            EnglishContextWords.runKeepers.contains(lowerAscii) ||
+            EnglishContextWords.codeAcronyms.contains(lowerAscii) ||
+            EnglishFrequency.scores(lowerAscii) >= 0
+
+    private val extraCommonPrefixWords = listOf(
+        "push", "code", "pull", "merge", "feature", "keyboard", "deploy", "production",
+        "report", "slack", "review", "request", "drive", "email", "check", "file", "test",
+        "app", "branch", "commit", "status", "config", "update", "install", "screen",
+        "button", "click", "scroll", "swipe", "touch", "input", "output", "model", "cache",
+        "index", "frame", "pixel", "color", "layer", "score", "error", "crash", "stack",
+        "trace", "token", "login", "logout", "admin", "profile", "setting", "settings",
+        "system", "network", "socket", "thread", "async", "await", "return", "import",
+        "export", "class", "object", "string", "number", "array", "value", "print", "write",
+        "delete", "create", "select", "filter", "search", "share", "video", "audio", "image",
+        "photo", "music", "movie", "phone", "laptop", "tablet", "watch", "house", "water",
+        "coffee", "lunch", "dinner", "morning", "night", "today", "tomorrow", "happy",
+        "sorry", "thank", "thanks", "please", "hello", "world", "friend", "family",
+        "school", "office", "market", "money", "price", "order", "track", "smart", "quick",
+        "clean", "simple", "super", "great", "awesome",
+    )
+
+    private val cachedPrefixIndex: List<String> by lazy {
+        val set = HashSet<String>(4096)
+        fun addIfAsciiWord(w: String) {
+            if (w.length >= 2 && w.all { it in 'a'..'z' }) set.add(w)
+        }
+        extraCommonTechWords.forEach(::addIfAsciiWord)
+        extraCommonPrefixWords.forEach(::addIfAsciiWord)
+        EnglishCollisions.words.forEach(::addIfAsciiWord)
+        EnglishContextWords.words.forEach(::addIfAsciiWord)
+        EnglishContextWords.restoreOnly.forEach(::addIfAsciiWord)
+        EnglishContextWords.neutralLoanwords.forEach(::addIfAsciiWord)
+        EnglishContextWords.runKeepers.forEach(::addIfAsciiWord)
+        set.sorted()
+    }
+
+    fun allWordsForPrefixIndex(): List<String> = cachedPrefixIndex
+}

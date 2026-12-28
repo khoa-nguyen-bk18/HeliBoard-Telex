@@ -2,11 +2,17 @@
 package helium314.keyboard.viettelex
 
 import android.content.Context
+import android.graphics.Canvas
 import com.viettelex.keyboard.AdjacentKeyFixer
 import com.viettelex.keyboard.KeyboardData
 import com.viettelex.keyboard.ReEdit
 import com.viettelex.keyboard.VNSuggest
 import helium314.keyboard.event.Event
+import helium314.keyboard.keyboard.Key
+import helium314.keyboard.keyboard.KeyDetector
+import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.keyboard.MainKeyboardView
+import helium314.keyboard.latin.DictionaryFacilitator
 import helium314.keyboard.latin.RichInputConnection
 import helium314.keyboard.latin.WordComposer
 import helium314.keyboard.latin.dictionary.Dictionary
@@ -30,6 +36,7 @@ object VietTelexHooks {
         val assets = context.applicationContext.assets
         KeyboardData.install { name -> runCatching { assets.open(name) }.getOrNull() }
         VietTelexSettings.install(context)
+        AdaptiveTouchController.install(context)
     }
 
     // ---- InputLogic ----
@@ -106,11 +113,21 @@ object VietTelexHooks {
      */
     @JvmStatic
     fun reopenAfterDelete(wordComposer: WordComposer, connection: RichInputConnection): String? {
-        if (!wordComposer.hasVietTelexCombiner() || !(VietTelexSettings.current?.reEditWords ?: true)
-            || connection.hasSelection()
-        ) return null
-        val before = connection.getTextBeforeCursor(64, 0) ?: return null
+        if (!wordComposer.hasVietTelexCombiner() || connection.hasSelection()) return null
         val vt = wordComposer.vietTelexCombiner ?: return null
+        val before = connection.getTextBeforeCursor(64, 0) ?: return null
+        if (VikeyAutoSwitchOracle.isEnabled) {
+            val autoWord = vt.lastAutoSwitchWord
+            if (autoWord != null && before.toString().endsWith(autoWord)) {
+                VikeyAutoSwitchOracle.onBackspace()
+                vt.reopenAutoSwitchWord(autoWord)
+                wordComposer.syncVietTelexState(true, true)
+                connection.deleteTextBeforeCursor(autoWord.length)
+                return autoWord
+            }
+            VikeyAutoSwitchOracle.onBackspace()
+        }
+        if (!(VietTelexSettings.current?.reEditWords ?: true)) return null
         if (!vt.engine.canReopenLastCommit) return null
         val reopened = vt.engine.reopenLastCommit()
         if (reopened == null || !before.toString().endsWith(reopened)) {
@@ -127,9 +144,14 @@ object VietTelexHooks {
     fun finishBoundary(wordComposer: WordComposer) {
         val vt = wordComposer.vietTelexCombiner ?: return
         if (!wordComposer.isComposingWord || wordComposer.isBatchMode) return
-        vt.commitBoundary()
+        val raw = vt.rawKeystrokes ?: wordComposer.typedWord
+        val committed = vt.commitBoundary()
         wordComposer.syncVietTelexState(true, false)
         wordComposer.setAutoCorrection(null)
+        if (TouchDebugOverlay.isEnabled()) {
+            TouchDebugOverlay.onBoundaryCommit(raw, committed, committed, layer2Rescued = false)
+        }
+        DynamicTapzoneController.onBoundaryOrReset(vt.autoEnglishMode || vt.engine.previousWordEnglish)
     }
 
     /** A separator was committed; may apply a retroactive English correction to previous words. */
@@ -145,27 +167,114 @@ object VietTelexHooks {
         val vt = wordComposer.vietTelexCombiner ?: return
         vt.resetContext()
         wordComposer.syncVietTelexState(false, false)
+        if (TouchDebugOverlay.isEnabled()) {
+            TouchDebugOverlay.onComposingChanged("", "")
+        }
+        DynamicTapzoneController.onBoundaryOrReset(vt.engine.previousWordEnglish)
+    }
+
+    /** Resolves Layer-1 dynamic tapzones for Vietnamese Telex when enabled. */
+    @JvmStatic
+    fun resolveDynamicHitKey(keyboard: Keyboard?, touchX: Int, touchY: Int, primaryKey: Key?): Key? =
+        DynamicTapzoneController.resolveHitKey(keyboard, touchX, touchY, primaryKey)
+
+    /** Draws the live touch & hitbox debug overlay when enabled in Vietnamese Telex settings. */
+    @JvmStatic
+    fun drawDebugOverlay(view: MainKeyboardView, canvas: Canvas, keyboard: Keyboard?, keyDetector: KeyDetector?) {
+        TouchDebugOverlay.draw(view, canvas, keyboard, keyDetector)
+    }
+
+    /**
+     * Resolves a Pre-Telex spatial auto-correction at word boundary (space/punctuation) and sets it on
+     * [wordComposer] so InputLogic commits it and enables native Backspace undo via LastComposedWord.
+     */
+    @JvmStatic
+    fun resolveBoundaryAutoCorrection(
+        wordComposer: WordComposer,
+        dictionaryFacilitator: DictionaryFacilitator?,
+        keyboard: Keyboard?,
+        connection: RichInputConnection,
+        settingsValues: SettingsValues,
+    ) {
+        val vt = wordComposer.vietTelexCombiner ?: return
+        if (!wordComposer.isComposingWord || wordComposer.isBatchMode || wordComposer.isResumed) return
+        val snapshot = vt.lastBoundarySnapshot ?: return
+
+        if (VietTelexSettings.current?.spatialAutoCorrect == false || snapshot.wasEnglishRun || vt.autoEnglishMode) {
+            AdaptiveTouchController.onCleanBoundaryWord(
+                keyboard = keyboard,
+                events = snapshot.events,
+                rawWord = snapshot.rawString,
+                committedWord = wordComposer.typedWord,
+                hadBackspace = snapshot.hadBackspace,
+                snappedFlags = snapshot.snappedFlags,
+                layer2Rescued = false,
+            )
+            return
+        }
+
+        val ngram = connection.getNgramContextFromNthPreviousWord(settingsValues.mSpacingAndPunctuations, 2)
+        val prevWord = ngram.extractPrevWordsContextArray().firstOrNull()?.takeIf { it.isNotEmpty() }
+        val result = SpatialCorrectionManager.correctAtBoundary(
+            events = snapshot.events,
+            currentDecoded = wordComposer.typedWord,
+            prevWord = prevWord,
+            keyboard = keyboard,
+            facilitator = dictionaryFacilitator,
+        )
+        val commitWord = result?.bestAutoCommit
+        if (commitWord == null || commitWord == wordComposer.typedWord) {
+            AdaptiveTouchController.onCleanBoundaryWord(
+                keyboard = keyboard,
+                events = snapshot.events,
+                rawWord = snapshot.rawString,
+                committedWord = wordComposer.typedWord,
+                hadBackspace = snapshot.hadBackspace,
+                snappedFlags = snapshot.snappedFlags,
+                layer2Rescued = false,
+            )
+            return
+        }
+        if (TouchDebugOverlay.isEnabled()) {
+            TouchDebugOverlay.markLastBoundaryLayer2Rescue(commitWord)
+        }
+
+        wordComposer.setAutoCorrection(
+            SuggestedWordInfo(
+                commitWord, "", SuggestedWordInfo.MAX_SCORE - 1,
+                SuggestedWordInfo.KIND_CORRECTION, Dictionary.DICTIONARY_USER_TYPED,
+                SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE
+            )
+        )
     }
 
     // ---- Suggest ----
 
     /** Adds Vietnamese completions and slip corrections to [suggestionsContainer]. */
     @JvmStatic
+    @JvmOverloads
     fun addSuggestions(
         wordComposer: WordComposer, typedWordString: String,
-        suggestionsContainer: ArrayList<SuggestedWordInfo>, currentLocale: Locale
+        suggestionsContainer: ArrayList<SuggestedWordInfo>, currentLocale: Locale,
+        keyboard: Keyboard? = null, dictionaryFacilitator: DictionaryFacilitator? = null
     ) {
         if (!wordComposer.isComposingWord) return
+        if (wordComposer.vietTelexCombiner?.autoEnglishMode == true) return
         if (currentLocale.language != "vi" && wordComposer.vietTelexRawKeystrokes == null) return
         val raw = wordComposer.vietTelexRawKeystrokes ?: typedWordString
         if (raw.isEmpty() || typedWordString.isEmpty()) return
 
         val pool = VNSuggest.matches(typedWordString, poolLimit = 24, excluding = typedWordString.lowercase())
         val autoFixAdjacent = VietTelexSettings.current?.autoFixAdjacent != false
-        val fix = if (autoFixAdjacent && pool.isEmpty() && raw.length >= 2) {
+        val spatialSuggestions = if (autoFixAdjacent && pool.isEmpty() && raw.length >= 2) {
+            wordComposer.vietTelexTouchEvents?.let { touch ->
+                SpatialCorrectionManager.suggestWhileTyping(touch, typedWordString, keyboard, dictionaryFacilitator)?.suggestions
+            }.orEmpty()
+        } else emptyList()
+        val fix = if (autoFixAdjacent && pool.isEmpty() && spatialSuggestions.isEmpty() && raw.length >= 2) {
             AdjacentKeyFixer.lexiconCorrection(raw, { VietTelexCombiner.composeTrial(it) }, false)
         } else null
-        val slip = if (autoFixAdjacent && fix == null && raw.length >= 2) {
+        val slip = if (autoFixAdjacent && spatialSuggestions.isEmpty() && fix == null && raw.length >= 2) {
             AdjacentKeyFixer.lexiconToneSlip(raw, { VietTelexCombiner.composeTrial(it) }, false)
         } else null
 
@@ -200,7 +309,14 @@ object VietTelexHooks {
             return true
         }
 
-        if (fix != null) place(fix, SuggestedWordInfo.MAX_SCORE - 1)
+        if (spatialSuggestions.isNotEmpty()) {
+            var fixScore = SuggestedWordInfo.MAX_SCORE - 1
+            for (s in spatialSuggestions.take(3)) {
+                if (place(s, fixScore)) fixScore--
+            }
+        } else if (fix != null) {
+            place(fix, SuggestedWordInfo.MAX_SCORE - 1)
+        }
 
         var score = SuggestedWordInfo.MAX_SCORE - 10
         for (candidate in pool.take(5)) {

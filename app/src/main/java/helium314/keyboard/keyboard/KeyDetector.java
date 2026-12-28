@@ -6,6 +6,8 @@
 
 package helium314.keyboard.keyboard;
 
+import helium314.keyboard.viettelex.VietTelexHooks;
+
 /**
  * This class handles key detection.
  */
@@ -101,6 +103,6 @@ public class KeyDetector {
                 primaryKey = key;
             }
         }
-        return primaryKey;
+        return VietTelexHooks.resolveDynamicHitKey(mKeyboard, touchX, touchY, primaryKey);
     }
 }
