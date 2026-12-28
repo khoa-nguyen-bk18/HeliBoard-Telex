@@ -24,6 +24,11 @@ fun createVietnameseSettings(context: Context) = listOf(
     ) {
         SwitchPreference(it, VietTelexSettings.DEFAULT)
     },
+    Setting(context, VietTelexSettings.PREF_VIKEY_AUTO_SWITCH,
+        R.string.vn_vikey_auto_switch_title, R.string.vn_vikey_auto_switch_summary
+    ) {
+        SwitchPreference(it, VietTelexSettings.DEFAULT)
+    },
     Setting(context, VietTelexSettings.PREF_CONTEXTUAL_ENGLISH,
         R.string.vn_contextual_english_title, R.string.vn_contextual_english_summary
     ) {

@@ -7,6 +7,8 @@
     <string name="vn_free_marking_summary">Cho phép gõ phím dấu ở bất kỳ vị trí nào trong âm tiết (vd: thuongw hoặc thuowng)</string>
     <string name="vn_simple_telex_title">Telex đơn giản</string>
     <string name="vn_simple_telex_summary">Phím w ở đầu từ giữ nguyên chữ w thay vì chuyển thành ư</string>
+    <string name="vn_vikey_auto_switch_title">Tự chuyển Anh/Việt (ViKey)</string>
+    <string name="vn_vikey_auto_switch_summary">Tự động chuyển đổi Anh/Việt khi gõ với độ chính xác cao, sửa ngược 1–2 từ trước và hoàn tác bằng 2 nhịp Backspace</string>
     <string name="vn_contextual_english_title">Quyết định theo ngữ cảnh</string>
     <string name="vn_contextual_english_summary">Tự động nhận diện ngữ cảnh tiếng Anh để hạn chế bỏ dấu nhầm và khôi phục từ trước đó</string>
     <string name="vn_auto_fix_adjacent_title">Gợi ý sửa lỗi chạm trượt</string>

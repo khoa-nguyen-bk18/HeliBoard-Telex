@@ -13,6 +13,7 @@ import helium314.keyboard.latin.utils.prefs
 object VietTelexSettings {
     const val PREF_FREE_MARKING = "vn_free_marking"
     const val PREF_SIMPLE_TELEX = "vn_simple_telex"
+    const val PREF_VIKEY_AUTO_SWITCH = "vn_vikey_auto_switch"
     const val PREF_CONTEXTUAL_ENGLISH = "vn_contextual_english"
     const val PREF_AUTO_FIX_ADJACENT = "vn_auto_fix_adjacent"
     const val PREF_SPATIAL_AUTO_CORRECT = "vn_spatial_auto_correct"
@@ -25,7 +26,7 @@ object VietTelexSettings {
 
     /** Display order in the settings UI. */
     val ALL_KEYS = listOf(
-        PREF_FREE_MARKING, PREF_SIMPLE_TELEX, PREF_CONTEXTUAL_ENGLISH, PREF_AUTO_FIX_ADJACENT,
+        PREF_FREE_MARKING, PREF_SIMPLE_TELEX, PREF_VIKEY_AUTO_SWITCH, PREF_CONTEXTUAL_ENGLISH, PREF_AUTO_FIX_ADJACENT,
         PREF_SPATIAL_AUTO_CORRECT, PREF_AUTO_RESTORE, PREF_LIVE_SPELL_CHECK, PREF_RE_EDIT_WORDS,
         PREF_DYNAMIC_TAPZONES, PREF_ADAPTIVE_TOUCH_OFFSET, PREF_DEBUG_TOUCH_OVERLAY,
     )
@@ -38,6 +39,7 @@ object VietTelexSettings {
     class Values(
         val freeMarking: Boolean = DEFAULT,
         val simpleTelex: Boolean = DEFAULT,
+        val vikeyAutoSwitch: Boolean = DEFAULT,
         val contextualEnglish: Boolean = DEFAULT,
         val autoFixAdjacent: Boolean = DEFAULT,
         val spatialAutoCorrect: Boolean = DEFAULT,
@@ -51,6 +53,7 @@ object VietTelexSettings {
         constructor(prefs: SharedPreferences) : this(
             freeMarking = prefs.getBoolean(PREF_FREE_MARKING, DEFAULT),
             simpleTelex = prefs.getBoolean(PREF_SIMPLE_TELEX, DEFAULT),
+            vikeyAutoSwitch = prefs.getBoolean(PREF_VIKEY_AUTO_SWITCH, DEFAULT),
             contextualEnglish = prefs.getBoolean(PREF_CONTEXTUAL_ENGLISH, DEFAULT),
             autoFixAdjacent = prefs.getBoolean(PREF_AUTO_FIX_ADJACENT, DEFAULT),
             spatialAutoCorrect = prefs.getBoolean(PREF_SPATIAL_AUTO_CORRECT, DEFAULT),
@@ -82,6 +85,7 @@ object VietTelexSettings {
                     TouchDebugOverlay.onSettingChanged(current?.debugTouchOverlay == true)
                     DynamicTapzoneController.onSettingsChanged()
                     AdaptiveTouchController.onSettingsChanged()
+                    VikeyAutoSwitchOracle.syncSettings(current)
                 }
             }
             listener = l

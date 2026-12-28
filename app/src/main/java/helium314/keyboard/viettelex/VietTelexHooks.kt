@@ -113,11 +113,21 @@ object VietTelexHooks {
      */
     @JvmStatic
     fun reopenAfterDelete(wordComposer: WordComposer, connection: RichInputConnection): String? {
-        if (!wordComposer.hasVietTelexCombiner() || !(VietTelexSettings.current?.reEditWords ?: true)
-            || connection.hasSelection()
-        ) return null
-        val before = connection.getTextBeforeCursor(64, 0) ?: return null
+        if (!wordComposer.hasVietTelexCombiner() || connection.hasSelection()) return null
         val vt = wordComposer.vietTelexCombiner ?: return null
+        val before = connection.getTextBeforeCursor(64, 0) ?: return null
+        if (VikeyAutoSwitchOracle.isEnabled) {
+            val autoWord = vt.lastAutoSwitchWord
+            if (autoWord != null && before.toString().endsWith(autoWord)) {
+                VikeyAutoSwitchOracle.onBackspace()
+                vt.reopenAutoSwitchWord(autoWord)
+                wordComposer.syncVietTelexState(true, true)
+                connection.deleteTextBeforeCursor(autoWord.length)
+                return autoWord
+            }
+            VikeyAutoSwitchOracle.onBackspace()
+        }
+        if (!(VietTelexSettings.current?.reEditWords ?: true)) return null
         if (!vt.engine.canReopenLastCommit) return null
         val reopened = vt.engine.reopenLastCommit()
         if (reopened == null || !before.toString().endsWith(reopened)) {
@@ -141,7 +151,7 @@ object VietTelexHooks {
         if (TouchDebugOverlay.isEnabled()) {
             TouchDebugOverlay.onBoundaryCommit(raw, committed, committed, layer2Rescued = false)
         }
-        DynamicTapzoneController.onBoundaryOrReset(vt.engine.previousWordEnglish)
+        DynamicTapzoneController.onBoundaryOrReset(vt.autoEnglishMode || vt.engine.previousWordEnglish)
     }
 
     /** A separator was committed; may apply a retroactive English correction to previous words. */
@@ -190,7 +200,7 @@ object VietTelexHooks {
         if (!wordComposer.isComposingWord || wordComposer.isBatchMode || wordComposer.isResumed) return
         val snapshot = vt.lastBoundarySnapshot ?: return
 
-        if (VietTelexSettings.current?.spatialAutoCorrect == false || snapshot.wasEnglishRun) {
+        if (VietTelexSettings.current?.spatialAutoCorrect == false || snapshot.wasEnglishRun || vt.autoEnglishMode) {
             AdaptiveTouchController.onCleanBoundaryWord(
                 keyboard = keyboard,
                 events = snapshot.events,
@@ -249,6 +259,7 @@ object VietTelexHooks {
         keyboard: Keyboard? = null, dictionaryFacilitator: DictionaryFacilitator? = null
     ) {
         if (!wordComposer.isComposingWord) return
+        if (wordComposer.vietTelexCombiner?.autoEnglishMode == true) return
         if (currentLocale.language != "vi" && wordComposer.vietTelexRawKeystrokes == null) return
         val raw = wordComposer.vietTelexRawKeystrokes ?: typedWordString
         if (raw.isEmpty() || typedWordString.isEmpty()) return
