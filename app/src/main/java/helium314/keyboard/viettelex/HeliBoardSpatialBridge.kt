@@ -146,7 +146,7 @@ object SpatialCorrectionManager {
     private val suggestLane = Lane()
 
     private fun resolveGeometry(keyboard: Keyboard?): KeyboardGeometryProvider? =
-        testGeometryOverride ?: keyboard?.let { HeliBoardKeyboardGeometry.from(it) }
+        testGeometryOverride ?: keyboard?.let { AdaptiveTouchController.geometryFor(it) }
 
     fun correctAtBoundary(
         events: List<RawTouchEvent>,

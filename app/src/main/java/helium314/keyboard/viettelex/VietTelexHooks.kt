@@ -36,6 +36,7 @@ object VietTelexHooks {
         val assets = context.applicationContext.assets
         KeyboardData.install { name -> runCatching { assets.open(name) }.getOrNull() }
         VietTelexSettings.install(context)
+        AdaptiveTouchController.install(context)
     }
 
     // ---- InputLogic ----
@@ -187,9 +188,20 @@ object VietTelexHooks {
     ) {
         val vt = wordComposer.vietTelexCombiner ?: return
         if (!wordComposer.isComposingWord || wordComposer.isBatchMode || wordComposer.isResumed) return
-        if (VietTelexSettings.current?.spatialAutoCorrect == false) return
         val snapshot = vt.lastBoundarySnapshot ?: return
-        if (snapshot.wasEnglishRun) return
+
+        if (VietTelexSettings.current?.spatialAutoCorrect == false || snapshot.wasEnglishRun) {
+            AdaptiveTouchController.onCleanBoundaryWord(
+                keyboard = keyboard,
+                events = snapshot.events,
+                rawWord = snapshot.rawString,
+                committedWord = wordComposer.typedWord,
+                hadBackspace = snapshot.hadBackspace,
+                snappedFlags = snapshot.snappedFlags,
+                layer2Rescued = false,
+            )
+            return
+        }
 
         val ngram = connection.getNgramContextFromNthPreviousWord(settingsValues.mSpacingAndPunctuations, 2)
         val prevWord = ngram.extractPrevWordsContextArray().firstOrNull()?.takeIf { it.isNotEmpty() }
@@ -199,9 +211,20 @@ object VietTelexHooks {
             prevWord = prevWord,
             keyboard = keyboard,
             facilitator = dictionaryFacilitator,
-        ) ?: return
-        val commitWord = result.bestAutoCommit ?: return
-        if (commitWord == wordComposer.typedWord) return
+        )
+        val commitWord = result?.bestAutoCommit
+        if (commitWord == null || commitWord == wordComposer.typedWord) {
+            AdaptiveTouchController.onCleanBoundaryWord(
+                keyboard = keyboard,
+                events = snapshot.events,
+                rawWord = snapshot.rawString,
+                committedWord = wordComposer.typedWord,
+                hadBackspace = snapshot.hadBackspace,
+                snappedFlags = snapshot.snappedFlags,
+                layer2Rescued = false,
+            )
+            return
+        }
         if (TouchDebugOverlay.isEnabled()) {
             TouchDebugOverlay.markLastBoundaryLayer2Rescue(commitWord)
         }

@@ -23,6 +23,8 @@ class VietTelexCombiner : Combiner {
         val events: List<RawTouchEvent>,
         val rawString: String,
         val wasEnglishRun: Boolean,
+        val hadBackspace: Boolean = false,
+        val snappedFlags: BooleanArray = BooleanArray(0),
     )
 
     val engine = TelexEngine()
@@ -33,23 +35,30 @@ class VietTelexCombiner : Combiner {
     var cursorAtWordEnd = true
 
     private val touchEvents = ArrayList<RawTouchEvent>(16)
+    private val snappedFlags = ArrayList<Boolean>(16)
+    private var hadBackspaceInWord = false
     private var hasInvalidTouchCoord = false
     var lastBoundarySnapshot: BoundarySpatialSnapshot? = null
         private set
 
     private fun clearTouchBuffer() {
         touchEvents.clear()
+        snappedFlags.clear()
+        hadBackspaceInWord = false
         hasInvalidTouchCoord = false
     }
 
     private fun reconcileTouchEventsAfterBackspace() {
+        hadBackspaceInWord = true
         if (hasInvalidTouchCoord) return
         val surviving = engine.rawKeystrokes
         if (surviving.isEmpty()) {
             touchEvents.clear()
+            snappedFlags.clear()
             return
         }
         val reconciled = ArrayList<RawTouchEvent>(surviving.length)
+        val reconciledSnaps = ArrayList<Boolean>(surviving.length)
         var ti = 0
         for (si in surviving.indices) {
             val ch = surviving[si]
@@ -62,10 +71,13 @@ class VietTelexCombiner : Combiner {
                 return
             }
             reconciled.add(touchEvents[ti])
+            reconciledSnaps.add(if (ti < snappedFlags.size) snappedFlags[ti] else false)
             ti++
         }
         touchEvents.clear()
         touchEvents.addAll(reconciled)
+        snappedFlags.clear()
+        snappedFlags.addAll(reconciledSnaps)
     }
 
     fun syncSettings(vs: VietTelexSettings.Values? = VietTelexSettings.current) {
@@ -226,6 +238,7 @@ class VietTelexCombiner : Combiner {
                 && touchEvents.size + 1 == engine.rawKeystrokes.length
             ) {
                 touchEvents.add(RawTouchEvent(ch, event.x.toFloat(), event.y.toFloat()))
+                snappedFlags.add(geoChar != ch.lowercaseChar())
                 if (TouchDebugOverlay.isEnabled()) {
                     TouchDebugOverlay.onLetterTouch(ch, event.x.toFloat(), event.y.toFloat(), engine.rawKeystrokes, engine.composed, geometricChar = geoChar)
                 }
@@ -265,13 +278,18 @@ class VietTelexCombiner : Combiner {
         }
         val validTouch = rawTouchEvents
         lastBoundarySnapshot = if (validTouch != null && !engine.isEmpty) {
-            BoundarySpatialSnapshot(validTouch, engine.rawKeystrokes, engine.previousWordEnglish)
+            BoundarySpatialSnapshot(
+                events = validTouch,
+                rawString = engine.rawKeystrokes,
+                wasEnglishRun = engine.previousWordEnglish,
+                hadBackspace = hadBackspaceInWord,
+                snappedFlags = BooleanArray(snappedFlags.size) { i -> snappedFlags[i] },
+            )
         } else {
             null
         }
         clearTouchBuffer()
-        val autoRestore = vs?.autoRestore ?: true
-        val tail = if (!engine.isEmpty) engine.commitText(autoRestore) else ""
+        val tail = if (!engine.isEmpty) engine.commitText(vs?.autoRestore ?: true) else ""
         val result = if (committedPrefix.isEmpty()) tail else committedPrefix.toString() + tail
         committedPrefix.setLength(0)
         isResumedLocked = false

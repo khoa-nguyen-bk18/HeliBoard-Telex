@@ -67,6 +67,15 @@ object TouchDebugOverlay {
         style = Paint.Style.FILL
         color = Color.argb(110, 180, 180, 180)
     }
+    private val emaOffsetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+        color = Color.argb(200, 224, 64, 251)
+    }
+    private val emaDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.argb(220, 224, 64, 251)
+    }
     private val vectorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2f
@@ -198,7 +207,8 @@ object TouchDebugOverlay {
         corrX: Int,
         corrY: Int,
     ): Bitmap {
-        val ver = overlayVersion
+        val emaProfile = AdaptiveTouchController.activeProfileFor(keyboard)
+        val ver = overlayVersion + (emaProfile?.version ?: 0L) * 31L
         val existing = cachedBitmap
         if (existing != null && !existing.isRecycled &&
             cachedKeyboardRef?.get() === keyboard &&
@@ -263,11 +273,11 @@ object TouchDebugOverlay {
             }
         }
 
-        // Draw 50% Core Deadzone + detector-aligned center crosshair + visual center dot
+        // Draw 50% Core Deadzone + detector-aligned center crosshair + visual center dot (+ EMA offset if active)
         val padL = view.paddingLeft.toFloat()
         val padT = view.paddingTop.toFloat()
         for (key in keyboard.sortedKeys) {
-            if (toLowerAsciiLetter(key.code) == null) continue
+            val lc = toLowerAsciiLetter(key.code) ?: continue
             val detCenterX = key.x + key.width / 2f - corrX
             val detCenterY = key.y + key.height / 2f - corrY
             val halfCoreW = key.width * CORE_RATIO * 0.5f
@@ -285,6 +295,15 @@ object TouchDebugOverlay {
             val visCenterX = key.x + key.width / 2f + padL
             val visCenterY = key.y + key.height / 2f + padT
             c.drawCircle(visCenterX, visCenterY, 2.5f, visualDotPaint)
+
+            if (emaProfile != null && emaProfile.hasLearnedOffsets()) {
+                val offX = emaProfile.getOffsetX(lc) * key.width
+                val offY = emaProfile.getOffsetY(lc) * key.height
+                if (offX != 0f || offY != 0f) {
+                    c.drawLine(detCenterX, detCenterY, detCenterX + offX, detCenterY + offY, emaOffsetPaint)
+                    c.drawCircle(detCenterX + offX, detCenterY + offY, 3.5f, emaDotPaint)
+                }
+            }
         }
 
         cachedBitmap = bmp

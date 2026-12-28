@@ -59,6 +59,11 @@ fun createVietnameseSettings(context: Context) = listOf(
     ) {
         SwitchPreference(it, VietTelexSettings.DEFAULT)
     },
+    Setting(context, VietTelexSettings.PREF_ADAPTIVE_TOUCH_OFFSET,
+        R.string.vn_adaptive_touch_offset_title, R.string.vn_adaptive_touch_offset_summary
+    ) {
+        SwitchPreference(it, VietTelexSettings.DEFAULT)
+    },
     Setting(context, VietTelexSettings.PREF_DEBUG_TOUCH_OVERLAY,
         R.string.vn_debug_touch_overlay_title, R.string.vn_debug_touch_overlay_summary
     ) {

@@ -73,7 +73,13 @@ class DynamicHitboxResolver(
         priors: FloatArray?,
         prefixLen: Int,
     ): KeyGeometry {
-        if (priors == null || geometricKey.width <= 0f || geometricKey.height <= 0f) {
+        if (geometricKey.width <= 0f || geometricKey.height <= 0f) {
+            return geometricKey
+        }
+        val useCalibratedSpatialOnly = priors == null &&
+            geometry is AdaptiveKeyboardGeometry &&
+            geometry.profile.hasLearnedOffsets()
+        if (priors == null && !useCalibratedSpatialOnly) {
             return geometricKey
         }
 
@@ -84,6 +90,7 @@ class DynamicHitboxResolver(
         }
 
         val lambda = when {
+            priors == null -> 0f
             prefixLen <= 0 -> lambdaStart
             prefixLen == 1 -> lambdaShort
             else -> lambdaMid
@@ -124,12 +131,13 @@ class DynamicHitboxResolver(
         touchX: Float,
         touchY: Float,
         key: KeyGeometry,
-        priors: FloatArray,
+        priors: FloatArray?,
         lambda: Float,
     ): Float {
         val dx = (touchX - key.centerX) / key.width
         val dy = (touchY - key.centerY) / key.height
         val spatialScore = -(dx * dx / twoSigmaXSq + dy * dy / twoSigmaYSq)
+        if (priors == null || lambda == 0f) return spatialScore
         val idx = key.char - 'a'
         val prior = if (idx in 0..25) priors[idx] else 0f
         val langScore = lambda * ln(prior + epsilon)

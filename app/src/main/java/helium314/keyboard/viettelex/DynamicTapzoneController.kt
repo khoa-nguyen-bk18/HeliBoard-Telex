@@ -57,7 +57,9 @@ object DynamicTapzoneController {
         primaryKey: Key?,
     ): Key? {
         if (keyboard == null || primaryKey == null) return primaryKey
-        if (VietTelexSettings.current?.dynamicTapzones == false) return primaryKey
+        val dynamicOn = VietTelexSettings.current?.dynamicTapzones != false
+        val adaptiveOn = AdaptiveTouchController.isEnabled()
+        if (!dynamicOn && !adaptiveOn) return primaryKey
         if (!activeForComposing || dampenNextTap) return primaryKey
         if (!isEligibleKeyboard(keyboard)) return primaryKey
 
@@ -69,10 +71,14 @@ object DynamicTapzoneController {
             else -> return primaryKey
         }
 
-        val geometry = HeliBoardKeyboardGeometry.from(keyboard)
+        val geometry = AdaptiveTouchController.geometryFor(keyboard)
         val geoKey = geometry.getKey(primaryLower) ?: return primaryKey
-        val priors = currentPriors ?: model.computeNextKeyPriors("", "", freeMarking = resolver.freeMarking, simpleTelex = resolver.simpleTelex, previousWordEnglish = false)
-            .also { currentPriors = it }
+        val priors = if (dynamicOn) {
+            currentPriors ?: model.computeNextKeyPriors("", "", freeMarking = resolver.freeMarking, simpleTelex = resolver.simpleTelex, previousWordEnglish = false)
+                .also { currentPriors = it }
+        } else {
+            null
+        }
 
         val resolved = resolver.resolveWithPriors(
             touchX = touchX.toFloat(),

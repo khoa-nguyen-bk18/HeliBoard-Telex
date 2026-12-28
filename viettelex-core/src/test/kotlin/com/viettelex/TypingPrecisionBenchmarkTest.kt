@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.viettelex
 
+import com.viettelex.keyboard.AdaptiveKeyboardGeometry
+import com.viettelex.keyboard.AdaptiveTouchProfile
 import com.viettelex.keyboard.DynamicHitboxResolver
 import com.viettelex.keyboard.GeometricKeyResolver
 import com.viettelex.keyboard.KeyHitResolver
@@ -233,11 +235,15 @@ class TypingPrecisionBenchmarkTest {
         resolver: KeyHitResolver,
         enableLayer2: Boolean,
         seed: Long = 42L,
+        adaptiveProfile: AdaptiveTouchProfile? = null,
+        learnOnline: Boolean = false,
+        modeOverride: String? = null,
     ): List<PipelineEval> {
         val rng = Random(seed)
         val engine = newEngine()
-        val corrector = PreTelexSpatialCorrector(geometry, telexDecoder, spatialDict)
-        val modeName = "${resolver.name}+${if (enableLayer2) "L2" else "NoL2"}"
+        val activeGeometry = if (adaptiveProfile != null) AdaptiveKeyboardGeometry(geometry, adaptiveProfile) else geometry
+        val corrector = PreTelexSpatialCorrector(activeGeometry, telexDecoder, spatialDict)
+        val modeName = modeOverride ?: "${resolver.name}+${if (enableLayer2) "L2" else "NoL2"}"
 
         class Accum {
             var words = 0
@@ -273,6 +279,7 @@ class TypingPrecisionBenchmarkTest {
 
             engine.reset()
             val events = ArrayList<RawTouchEvent>(seq.size)
+            val snappedFlags = BooleanArray(seq.size)
             var prevWordEnglish = false
 
             for ((idx, targetCh) in seq.withIndex()) {
@@ -285,13 +292,14 @@ class TypingPrecisionBenchmarkTest {
 
                 val geoKey = geometry.getNearestKeys(touchX, touchY, maxNormDist = 5f, limit = 1)
                     .firstOrNull()?.first ?: targetKey
+                val resolverGeoKey = activeGeometry.getKey(geoKey.char) ?: geoKey
 
                 val t0 = System.nanoTime()
                 val resolvedKey = resolver.resolveKey(
                     touchX = touchX,
                     touchY = touchY,
-                    geometricKey = geoKey,
-                    geometry = geometry,
+                    geometricKey = resolverGeoKey,
+                    geometry = activeGeometry,
                     composedPrefix = engine.composed,
                     rawPrefix = engine.rawKeystrokes,
                     prevWord = c.prevWord,
@@ -301,6 +309,7 @@ class TypingPrecisionBenchmarkTest {
                 catAcc.l1Ns.add(l1Elapsed)
                 overall.l1Ns.add(l1Elapsed)
 
+                snappedFlags[idx] = resolvedKey.char != geoKey.char
                 val intendedCh = if (idx < c.rawTelex.length) c.rawTelex[idx] else targetCh
                 if (resolvedKey.char != intendedCh) {
                     catAcc.keyErrors++
@@ -315,6 +324,7 @@ class TypingPrecisionBenchmarkTest {
 
             val composedBeforeL2 = engine.commitText(autoRestore = true)
             var finalWord = composedBeforeL2
+            var l2RescuedWord = false
             if (enableLayer2 && events.size >= 2) {
                 val t0 = System.nanoTime()
                 val res = corrector.correct(events, composedBeforeL2, c.prevWord)
@@ -323,6 +333,15 @@ class TypingPrecisionBenchmarkTest {
                 overall.l2Ns.add(l2Elapsed)
                 if (res?.bestAutoCommit != null) {
                     finalWord = res.bestAutoCommit
+                    l2RescuedWord = finalWord != composedBeforeL2
+                }
+            }
+            if (learnOnline && adaptiveProfile != null && !l2RescuedWord && events.size >= 2) {
+                val lowerFinal = finalWord.lowercase()
+                val isCleanKnown = spatialDict.isKnownVietnameseLexiconWord(lowerFinal) ||
+                    spatialDict.isEnglishOrUserWord(lowerFinal)
+                if (isCleanKnown) {
+                    adaptiveProfile.observeCleanWord(events, geometry, snappedFlags)
                 }
             }
 
@@ -397,12 +416,41 @@ class TypingPrecisionBenchmarkTest {
         )
 
         val dynamicResolver = DynamicHitboxResolver()
+        val emaProfiles = HashMap<String, AdaptiveTouchProfile>()
         val allEvals = ArrayList<PipelineEval>()
         for (p in profiles) {
             allEvals.addAll(evaluatePipeline(corpus, p, GeometricKeyResolver, enableLayer2 = false))
             allEvals.addAll(evaluatePipeline(corpus, p, GeometricKeyResolver, enableLayer2 = true))
             allEvals.addAll(evaluatePipeline(corpus, p, dynamicResolver, enableLayer2 = false))
             allEvals.addAll(evaluatePipeline(corpus, p, dynamicResolver, enableLayer2 = true))
+
+            val ema = AdaptiveTouchProfile()
+            // 2-pass online warmup with independent seed before benchmark evaluation
+            repeat(2) { pass ->
+                evaluatePipeline(
+                    cases = corpus,
+                    profile = p,
+                    resolver = dynamicResolver,
+                    enableLayer2 = true,
+                    seed = 1337L + pass,
+                    adaptiveProfile = ema,
+                    learnOnline = true,
+                    modeOverride = "TelexDynamic+EMA+L2-warmup",
+                )
+            }
+            emaProfiles[p.name] = ema
+            allEvals.addAll(
+                evaluatePipeline(
+                    cases = corpus,
+                    profile = p,
+                    resolver = dynamicResolver,
+                    enableLayer2 = true,
+                    seed = 42L,
+                    adaptiveProfile = ema,
+                    learnOnline = true,
+                    modeOverride = "TelexDynamic+EMA+L2",
+                )
+            )
         }
 
         val report = buildString {
@@ -489,6 +537,25 @@ class TypingPrecisionBenchmarkTest {
                     "TelexDynamic $pName/$safeCat: expected falseOverrideRate < $maxFalseOverride, got ${catEval.falseOverrideRate}"
                 )
             }
+        }
+
+        // Assertions on TelexDynamic+EMA+L2
+        val emaCleanOverall = allEvals.first { it.profile == "CLEAN" && it.mode == "TelexDynamic+EMA+L2" && it.category == "OVERALL" }
+        assertEquals(0.0, emaCleanOverall.ker, 1e-6, "EMA CLEAN KER must be 0")
+        assertEquals(0.0, emaCleanOverall.falseOverrideRate, 1e-6, "EMA CLEAN falseOverrideRate must be 0")
+        assertEquals(0.0, emaCleanOverall.werAfterL2, 1e-6, "EMA CLEAN werAfterL2 must be 0")
+        val cleanBias = emaProfiles["CLEAN"]!!.handSummary()
+        assertTrue(kotlin.math.abs(cleanBias.leftDx) < 0.02f && kotlin.math.abs(cleanBias.rightDx) < 0.02f)
+
+        for (pName in listOf("MEDIUM", "HIGH")) {
+            val dynL2 = allEvals.first { it.profile == pName && it.mode == "TelexDynamic+L2" && it.category == "OVERALL" }
+            val emaL2 = allEvals.first { it.profile == pName && it.mode == "TelexDynamic+EMA+L2" && it.category == "OVERALL" }
+            assertTrue(emaL2.ker < dynL2.ker, "$pName: expected EMA KER (${emaL2.ker}) < TelexDynamic KER (${dynL2.ker})")
+            assertTrue(emaL2.werAfterL2 < dynL2.werAfterL2, "$pName: expected EMA WER(L2) (${emaL2.werAfterL2}) < TelexDynamic WER(L2) (${dynL2.werAfterL2})")
+
+            val summary = emaProfiles[pName]!!.handSummary()
+            assertTrue(summary.leftDx > 0f && summary.rightDx < 0f, "$pName: expected leftDx > 0 & rightDx < 0, got $summary")
+            assertTrue(summary.leftDy > 0.02f && summary.rightDy > 0.02f, "$pName: expected leftDy & rightDy > 0.02, got $summary")
         }
     }
 
