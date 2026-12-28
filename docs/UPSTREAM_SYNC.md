@@ -8,6 +8,7 @@ merged with few conflicts:
 |---|---|---|
 | Telex engine, lexicon, slip correction (pure Kotlin/JVM) | `viettelex-core/` | no |
 | Glue to HeliBoard: combiner, hooks, settings, settings UI | `app/src/main/java/helium314/keyboard/viettelex/` | no |
+| Native ViKey EN/VI auto-switch oracle (C++17/JNI) | `app/src/main/jni/vikey/`, `app/src/main/jni/vikey_autoswitch_jni.cpp` | no |
 | UI strings | `res/values*/strings_viettelex.xml` | no |
 | One-line hook calls | the files listed below | yes, small |
 
@@ -95,5 +96,5 @@ upstream PR): `PREF_SUGGESTIONS_IN_STRIP` in `latin/settings/Settings.java`, `De
 strings in `res/values*/strings_fork.xml`.
 
 **Fork build/branding** (not Vietnamese logic): `settings.gradle` and `app/build.gradle.kts`
-(`:viettelex-core`, arm64 only), `jni/Application.mk`, `res/values/donottranslate.xml` (app name),
-`README.md`, `.github/workflows/build-debug-apk.yml`.
+(`:viettelex-core`, arm64 only), `jni/Application.mk`, `jni/Android.mk` (`vikey_autoswitch` module),
+`res/values/donottranslate.xml` (app name), `README.md`, `.github/workflows/build-debug-apk.yml`.
